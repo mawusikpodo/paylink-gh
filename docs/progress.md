@@ -7,8 +7,9 @@ Update this at the end of every working session so the next one starts where thi
 ## Current phase
 
 Phase 2 core is done: #19 to #30 merged (PRs #34 to #44), and the gate and every Phase 2 task are
-ticked in the plan. The retro is drafted in `docs/retros/phase2.md`. Still to decide: stretch
-stories #31 to #33, or Phase 3.
+ticked in the plan; retro in `docs/retros/phase2.md` (PR #45). Decided to finish the stretch
+stories before Phase 3, in the order #31, #32, #33. #31 (partner quotas) is in review on branch
+`feat/31-partner-quotas`.
 
 ## Done
 
@@ -136,6 +137,14 @@ stories #31 to #33, or Phase 3.
   shows a transfer is refused (403) before approval and reaches the ledger after. `PersonalDataLogIT`
   scans the logs of a full onboarding for the name, phone, card and birth date. Build: 305 tests
   (166 unit, 139 integration)
+- 2026-12-11: #31 (stretch), partner access. auth-service has partner clients
+  (`paylink.auth.partners`, Client Credentials, `roles: [PARTNER]`, scopes from an allowlist).
+  account-service has a name enquiry, `GET /accounts/{id}/holder`, which returns a masked name. The
+  gateway lets partners reach only that endpoint, under a per-partner quota in Redis.
+  `paylink.partner.requests` is timed per client, outcome and status. The gateway's actuator moved
+  to a management port (8180, localhost). `RedisBuckets` is now shared by the transfer limit and
+  the partner quotas. Design note: `docs/design/partner-access.md`. Build: 323 tests (171 unit,
+  152 integration)
 
 ## Next
 
@@ -146,8 +155,9 @@ stories #31 to #33, or Phase 3.
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
 - [ ] Add your own notes to `docs/retros/phase2.md`
-- [ ] Decide: a stretch story (#31 partner quotas, #32 developer portal, #33 Kong or WSO2) or
-      start Phase 3
+- [ ] Merge the #31 PR; then #32 (developer portal, documenting the partner token flow), then #33
+      (Kong or WSO2), then Phase 3
+- [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` to `deploy/.env`
 - [ ] Before deploying onboarding-service anywhere, set `ONBOARDING_DOCUMENTS_DIR` to durable storage
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and

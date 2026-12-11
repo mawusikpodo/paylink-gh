@@ -34,7 +34,7 @@ class AccountSecurityIT extends IntegrationTest {
     }
 
     static Stream<String> everyEndpoint() {
-        return Stream.of("POST /accounts", "GET /accounts/{id}", "GET /accounts/{id}/balance",
+        return Stream.of("POST /accounts", "GET /accounts/{id}", "GET /accounts/{id}/holder", "GET /accounts/{id}/balance",
                 "GET /accounts/{id}/entries", "POST /internal/postings");
     }
 
@@ -100,6 +100,41 @@ class AccountSecurityIT extends IntegrationTest {
                 .hasStatus(403);
         assertThat(mvc.get().uri(funding).header("Authorization", "Bearer " + TOKENS.admin(UUID.randomUUID())).exchange())
                 .hasStatus(200);
+    }
+
+    /** #31: a name enquiry is open to partners with the lookup scope, customers and admins; nothing else. */
+    @Test
+    void nameEnquiryShowsOnlyAMaskedNameToPartnersCustomersAndAdmins() {
+        String partner = TOKENS.user(UUID.randomUUID(), "PARTNER");
+        String partnerWithScope = TOKENS.partner("demo-partner");
+        for (String token : List.of(partnerWithScope, TOKENS.customer(UUID.randomUUID()), TOKENS.admin(UUID.randomUUID()))) {
+            assertThat(call("GET /accounts/{id}/holder", token)).hasStatusOk().bodyJson()
+                    .hasPathSatisfying("$.holderName", v -> v.assertThat().isEqualTo("Test C."))
+                    .hasPathSatisfying("$.currency", v -> v.assertThat().isEqualTo("GHS"))
+                    .doesNotHavePath("$.phoneNumber")
+                    .doesNotHavePath("$.availableBalance");
+        }
+        assertThat(call("GET /accounts/{id}/holder", partner)).as("a partner role without the scope").hasStatus(403);
+        assertThat(call("GET /accounts/{id}/holder", TOKENS.service("transfer-service", "internal.postings")))
+                .as("a service without the scope").hasStatus(403);
+    }
+
+    @Test
+    void nameEnquiryAnswersOnlyForCustomerWallets() {
+        String partner = TOKENS.partner("demo-partner");
+        assertThat(mvc.get().uri("/accounts/00000000-0000-0000-0000-000000000001/holder")
+                .header("Authorization", "Bearer " + partner).exchange()).hasStatus(404);
+        assertThat(mvc.get().uri("/accounts/" + UUID.randomUUID() + "/holder")
+                .header("Authorization", "Bearer " + partner).exchange()).hasStatus(404).bodyJson()
+                .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("ACCOUNT_NOT_FOUND"));
+    }
+
+    @Test
+    void partnersCannotReadAccountsBalancesOrHistory() {
+        String partner = TOKENS.partner("demo-partner");
+        for (String endpoint : List.of("GET /accounts/{id}", "GET /accounts/{id}/balance", "GET /accounts/{id}/entries")) {
+            assertThat(call(endpoint, partner)).as(endpoint).hasStatus(403);
+        }
     }
 
     @Test

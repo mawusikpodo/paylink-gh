@@ -159,6 +159,9 @@ Decided while building #25:
   client.
 - #27 opened `POST /api/v1/onboarding/signups` and `POST /api/v1/onboarding/signups/*/verify` to callers
   without a token; every other API path still needs one. Details: [onboarding.md](onboarding.md).
+- #31 (stretch) added partner clients: role `PARTNER`, the name enquiry only, a quota per partner and
+  Micrometer usage metrics. The gateway's actuator moved to its own management port. Details:
+  [partner-access.md](partner-access.md).
 
 Decided while building #26:
 

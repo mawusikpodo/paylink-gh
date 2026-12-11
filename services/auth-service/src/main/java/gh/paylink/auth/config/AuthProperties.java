@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.nio.file.Path;
@@ -33,11 +34,27 @@ public record AuthProperties(
         @NotNull Duration accessTokenTtl,
         @NotNull Duration refreshTokenTtl,
         Map<String, @Valid ServiceClient> clients,
+        Map<String, @Valid PartnerClient> partners,
         @NotNull @Valid WebClient webClient,
         Admin admin) {
 
+    /** The only scopes a partner may be given (#31): a partner never gets an internal scope by mistake. */
+    public static final Set<String> PARTNER_SCOPES = Set.of("accounts.lookup");
+
     public AuthProperties {
         clients = clients == null ? Map.of() : Map.copyOf(clients);
+        partners = partners == null ? Map.of() : Map.copyOf(partners);
+        for (Map.Entry<String, PartnerClient> partner : partners.entrySet()) {
+            Set<String> extra = new java.util.TreeSet<>(partner.getValue().scopes() == null ? Set.of() : partner.getValue().scopes());
+            extra.removeAll(PARTNER_SCOPES);
+            if (!extra.isEmpty()) {
+                throw new IllegalArgumentException("Partner " + partner.getKey() + " asks for scopes " + extra
+                        + "; partners may only have " + new java.util.TreeSet<>(PARTNER_SCOPES));
+            }
+            if (clients.containsKey(partner.getKey())) {
+                throw new IllegalArgumentException("Partner " + partner.getKey() + " has the id of a service client");
+            }
+        }
     }
 
     /**
@@ -67,6 +84,22 @@ public record AuthProperties(
 
     /** Both from the environment only; either may be blank, and then no admin is created. */
     public record Admin(String username, String password) {
+    }
+
+    /**
+     * A partner's Client Credentials client: its tokens carry {@code roles: [PARTNER]}.
+     *
+     * @param secret at least 32 characters, from the environment only; blank means the partner is not registered
+     * @param scopes from {@link #PARTNER_SCOPES} only
+     */
+    public record PartnerClient(
+            @Pattern(regexp = "(.{32,})?", message = "must be at least 32 characters, or blank to leave the partner out")
+            String secret,
+            @NotEmpty Set<String> scopes) {
+
+        public boolean enabled() {
+            return secret != null && !secret.isBlank();
+        }
     }
 
     /**

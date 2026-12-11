@@ -76,6 +76,30 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/AccountResponse"
+  /accounts/{id}/holder:
+    get:
+      tags:
+      - Accounts
+      summary: "Name enquiry: the wallet holder's masked name"
+      description: "For confirming a recipient before sending money. Returns the first\
+        \ name and last initial, the status and the currency; never the phone number\
+        \ or balance. System accounts and unknown ids are 404. Partners need scope\
+        \ accounts.lookup."
+      operationId: holder
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AccountHolderResponse"
   /accounts/{id}/entries:
     get:
       tags:
@@ -245,6 +269,24 @@ components:
         fullName:
           type: string
         phoneNumber:
+          type: string
+    AccountHolderResponse:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        holderName:
+          type: string
+          description: First name and the initial of the last name
+          example: Ama M.
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - FROZEN
+          - CLOSED
+        currency:
           type: string
     LedgerEntryResponse:
       type: object

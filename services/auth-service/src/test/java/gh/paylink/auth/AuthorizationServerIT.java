@@ -66,6 +66,29 @@ class AuthorizationServerIT extends IntegrationTest {
         assertThat(jwt.getHeaders()).containsEntry("alg", "RS256").containsKey("kid");
     }
 
+    /** #31: a partner's token says it is a partner, and carries only the partner scope. */
+    @Test
+    void aPartnerGetsATokenWithThePartnerRole() {
+        ResponseEntity<Map<String, Object>> response = token("demo-partner", PARTNER_SECRET, "accounts.lookup");
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        Jwt jwt = verifiedWithPublishedKeys((String) response.getBody().get("access_token"));
+        assertThat(jwt.getSubject()).isEqualTo("demo-partner");
+        assertThat(jwt.getClaimAsStringList("roles")).containsExactly("PARTNER");
+        assertThat(jwt.getClaimAsStringList("scope")).containsExactly("accounts.lookup");
+    }
+
+    @Test
+    void aPartnerCannotAskForAnInternalScope() {
+        assertThat(token("demo-partner", PARTNER_SECRET, "accounts.write").getBody()).containsEntry("error", "invalid_scope");
+    }
+
+    @Test
+    void serviceTokensCarryNoRoles() {
+        Jwt jwt = verifiedWithPublishedKeys((String) token("transfer-service", TRANSFER_SECRET, null).getBody().get("access_token"));
+        assertThat(jwt.hasClaim("roles")).isFalse();
+    }
+
     @Test
     void aWrongSecretIsRefused() {
         ResponseEntity<Map<String, Object>> response = token("transfer-service", "wrong-" + TRANSFER_SECRET, null);
@@ -122,11 +145,11 @@ class AuthorizationServerIT extends IntegrationTest {
         registrar.afterPropertiesSet();
 
         assertThat(jdbc.queryForList("SELECT client_id FROM oauth2_registered_client ORDER BY client_id", String.class))
-                .containsExactly("onboarding-service", "paylink-web", "transfer-service");
+                .containsExactly("demo-partner", "onboarding-service", "paylink-web", "transfer-service");
         assertThat(jdbc.queryForList("SELECT client_secret FROM oauth2_registered_client WHERE client_secret IS NOT NULL",
                 String.class))
                 .allSatisfy(secret -> assertThat(secret).startsWith("{bcrypt}$2"))
-                .doesNotContain(TRANSFER_SECRET, ONBOARDING_SECRET);
+                .doesNotContain(TRANSFER_SECRET, ONBOARDING_SECRET, PARTNER_SECRET);
         assertThat(token("transfer-service", TRANSFER_SECRET, null).getStatusCode().value()).isEqualTo(200);
     }
 

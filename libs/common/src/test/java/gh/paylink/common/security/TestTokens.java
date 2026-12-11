@@ -104,6 +104,15 @@ public final class TestTokens {
                 .claim("scope", new ArrayList<>(Arrays.asList(scopes))));
     }
 
+    /** A partner's Client Credentials token, as auth-service issues it (#31): role PARTNER, scope accounts.lookup. */
+    public String partner(String clientId) {
+        return token(claims -> claims
+                .subject(clientId)
+                .audience(List.of(clientId))
+                .claim("scope", new ArrayList<>(List.of("accounts.lookup")))
+                .claim(PayLinkAuthorities.ROLES_CLAIM, new ArrayList<>(List.of("PARTNER"))));
+    }
+
     /** Any token: 15 minutes from this issuer, then {@code customize} changes what it needs. */
     public String token(Consumer<JwtClaimsSet.Builder> customize) {
         Instant now = Instant.now();

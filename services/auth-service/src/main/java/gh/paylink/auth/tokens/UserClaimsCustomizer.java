@@ -1,5 +1,6 @@
 package gh.paylink.auth.tokens;
 
+import gh.paylink.auth.clients.ClientType;
 import gh.paylink.auth.users.Role;
 import gh.paylink.auth.users.UserAccount;
 import gh.paylink.auth.users.UserRepository;
@@ -35,6 +36,13 @@ public class UserClaimsCustomizer implements OAuth2TokenCustomizer<JwtEncodingCo
     @Override
     public void customize(JwtEncodingContext context) {
         AuthorizationGrantType grant = context.getAuthorizationGrantType();
+        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(grant)) {
+            Object type = context.getRegisteredClient().getClientSettings().getSetting(ClientType.SETTING);
+            if (ClientType.PARTNER.name().equals(type)) {
+                context.getClaims().claim(ROLES, new ArrayList<>(List.of("PARTNER")));
+            }
+            return;
+        }
         if (!AuthorizationGrantType.AUTHORIZATION_CODE.equals(grant) && !AuthorizationGrantType.REFRESH_TOKEN.equals(grant)) {
             return;
         }

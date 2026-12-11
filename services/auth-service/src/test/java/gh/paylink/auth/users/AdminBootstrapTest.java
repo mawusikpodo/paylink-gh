@@ -64,7 +64,7 @@ class AdminBootstrapTest {
     }
 
     private AdminBootstrap bootstrap(Admin admin) {
-        AuthProperties properties = new AuthProperties("key.pem", Duration.ofMinutes(15), Duration.ofHours(8), Map.of(),
+        AuthProperties properties = new AuthProperties("key.pem", Duration.ofMinutes(15), Duration.ofHours(8), Map.of(), Map.of(),
                 new WebClient("paylink-web", List.of(URI.create("http://localhost:5173/callback")), List.of(),
                         "http://localhost:5173"),
                 admin);
