@@ -19,9 +19,9 @@ class ErrorCodeTest {
     }
 
     @Test
-    void onlyRateLimitAndRailOutagesAreRetryable() {
+    void onlyRateLimitsAndOutagesAreRetryable() {
         assertThat(Arrays.stream(ErrorCode.values()).filter(ErrorCode::isRetryable))
-                .containsExactlyInAnyOrder(ErrorCode.RATE_LIMITED, ErrorCode.RAIL_UNAVAILABLE);
+                .containsExactlyInAnyOrder(ErrorCode.RATE_LIMITED, ErrorCode.RAIL_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE);
     }
 
     @Test

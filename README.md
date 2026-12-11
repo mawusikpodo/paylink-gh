@@ -7,7 +7,8 @@ Android app. Built to show secure, reliable, observable payment engineering end 
 > **Demo project.** It moves test money between simulated rails only. Never enter real card
 > details or real personal data.
 
-**Status:** Phase 1 (core banking services): account-service with a double-entry ledger is in. See [docs/progress.md](docs/progress.md).
+**Status:** Phase 1 (core banking services): account-service (double-entry ledger) and
+transfer-service (wallet transfers with a state machine). See [docs/progress.md](docs/progress.md).
 
 ## What it will do
 
@@ -34,13 +35,16 @@ docker compose -f deploy/docker-compose.yml up -d
 # 2. Build and test everything (unit tests, then Testcontainers integration tests)
 ./mvnw verify
 
-# 3. Run a service
+# 3. Run the services (install first so each one sees the current libs/common)
+./mvnw install -DskipTests
 ./mvnw -pl services/account-service spring-boot:run
+./mvnw -pl services/transfer-service spring-boot:run
 ```
 
 | Service | Port | Swagger UI | Spec |
 | --- | --- | --- | --- |
 | account-service | 8081 | http://localhost:8081/swagger-ui/index.html | [docs/api/account-service.yaml](docs/api/account-service.yaml) |
+| transfer-service | 8082 | http://localhost:8082/swagger-ui/index.html | [docs/api/transfer-service.yaml](docs/api/transfer-service.yaml) |
 
 Until the gateway arrives in Phase 2 the services have no authentication, so they listen on
 `127.0.0.1` only. To give a wallet test money, post from the seeded `FUNDING` system account

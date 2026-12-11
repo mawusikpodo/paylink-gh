@@ -21,8 +21,9 @@
     <modules>
         <module>libs/common</module>
         <module>services/account-service</module>
-        <!-- Added phase by phase:
+        <!-- After account-service: its integration tests run the account-service jar. -->
         <module>services/transfer-service</module>
+        <!-- Added phase by phase:
         <module>services/auth-service</module>
         <module>services/onboarding-service</module>
         <module>services/notification-service</module>

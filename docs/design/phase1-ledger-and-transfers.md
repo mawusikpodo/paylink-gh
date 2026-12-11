@@ -57,15 +57,42 @@ status, failure reason, created and updated timestamps.
 PENDING ──debit ok──▶ DEBITED ──handed to rail──▶ SENT ──rail confirms──▶ COMPLETED
    │                     │                          │
    └──debit refused──▶ FAILED                       └──rail rejects──▶ REVERSED (money returned)
+                         └──hand-off fails──────────────────────────▶ REVERSED
 ```
 
-The allowed transitions live in one enum, `TransferStatus`, and anything else throws. Wallet
-transfers go `PENDING → DEBITED → SENT → COMPLETED` in one request: the single posting debits
-the source and credits the destination. Bank and MoMo transfers stop at `SENT` and finish
-asynchronously in Phase 3.
+The allowed transitions live in one enum, `TransferStatus`; anything else throws, and `COMPLETED`,
+`FAILED` and `REVERSED` are terminal. Wallet transfers go `PENDING → DEBITED → SENT → COMPLETED` in
+one request, because the single posting both debits the source and credits the destination. Bank
+and MoMo transfers stop at `SENT` and finish asynchronously in Phase 3. In Phase 1 the API only
+accepts wallet transfers.
 
-transfer-service calls `POST /internal/postings` over REST, with the transfer id as the
-idempotency key. A retry after a timeout cannot debit twice.
+**Calling account-service.** The transfer is saved as `PENDING` and committed first. Then
+transfer-service calls `POST /internal/postings` over REST, outside any database transaction, with
+the transfer id as the idempotency key. Timeouts: 2 s to connect, 5 s to read.
+
+| account-service answers | Transfer becomes | Client gets |
+| --- | --- | --- |
+| 201 or 200 (replay) | `COMPLETED` | `201` with the transfer |
+| 4xx with a `code` (e.g. `INSUFFICIENT_FUNDS`) | `FAILED`, `failure_reason` = the code | that code's problem response, plus `transferId` |
+| 5xx, timeout, connection refused | stays `PENDING` (outcome unknown) | `503 SERVICE_UNAVAILABLE`, plus `transferId` |
+
+A timeout does not mean the debit failed: account-service may have applied it. So the transfer
+stays `PENDING` and is never marked `FAILED` on a guess. Because the posting is idempotent, a retry
+with the same transfer id is safe. Phase 3 adds that retry and a job that settles stuck `PENDING`
+transfers.
+
+**API**
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /transfers` | Send money from one wallet to another |
+| `GET /transfers/{id}` | One transfer and its status |
+| `GET /transfers?accountId=&page=&size=` | Transfers in or out of an account, newest first |
+
+**Testing.** Integration tests run the real account-service jar in a container, next to a Postgres
+container on the same Docker network (Testcontainers). A test creates two wallets, transfers and
+checks both balances in account-service itself. A paused account-service container shows the
+timeout path. Stubs (WireMock) and consumer contracts arrive with Phase 4.
 
 ## Out of scope for Phase 1
 
