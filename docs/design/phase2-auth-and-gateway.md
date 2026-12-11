@@ -206,7 +206,11 @@ the customer can log in but has no wallet, so cannot send money.
   and real service tokens are checked side by side.
 - Gateway: `/internal/**` returns 404; rate limit and reset against Testcontainers Redis.
 - Gate (#30): one transfer through the gateway, then the same correlation ID is found in the logs
-  of gateway, transfer-service and account-service. Runs in `./mvnw verify` and CI.
+  of gateway, transfer-service and account-service. Runs in `./mvnw verify` and CI. Done by
+  `Phase2GateIT`. The services run from their jars in containers with their real logging setup, and
+  every log line is parsed as JSON. The gateway's line is its one-per-request log (`RequestLogFilter`),
+  added for this.
+  It is checked both with a caller's ID and with one the gateway creates.
 
 ## Out of scope for Phase 2
 
