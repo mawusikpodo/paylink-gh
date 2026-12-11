@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 1: core banking services (weeks 2 to 4). account-service merged (PR #15); transfer-service
-done on branch `feature/phase1-transfer-service`, PR pending. With it, the Phase 1 code is complete.
+Phase 1 complete (account-service PR #15, transfer-service PR #16, both merged). Next: Phase 2,
+auth-service, onboarding-service, the API gateway and correlation IDs.
 
 ## Done
 
@@ -37,11 +37,14 @@ done on branch `feature/phase1-transfer-service`, PR pending. With it, the Phase
   Integration tests run the real account-service jar in a container: the two-wallet transfer, refusals,
   100 parallel transfers end to end, and a paused account-service that shows a "timed out" debit
   landing later. 56 new tests; the whole build is 111. Spec in `docs/api/transfer-service.yaml`
+- 2026-12-11: PR #16 (transfer-service) merged, CI green. Phase 1 tasks and gate ticked in the plan;
+  retro in `docs/retros/phase1.md`
 
 ## Next
 
-- [ ] Open the transfer-service PR; merge when CI is green
-- [ ] Phase 1 gate review: tick the Phase 1 tasks in the plan, write the sprint retro in `docs/retros/`
+- [ ] Add your own notes to `docs/retros/phase1.md`
+- [ ] Create the GitHub Projects board and the Phase 2 stories with estimates (retro action)
+- [ ] Phase 2 design note in `docs/design/`, then auth-service
 - [ ] Create the GitHub Projects board (Backlog, Sprint, In progress, Review, Done)
 - [ ] Write the Phase 1 stories on the board with estimates
 
