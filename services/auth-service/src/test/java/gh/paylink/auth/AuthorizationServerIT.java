@@ -2,7 +2,7 @@ package gh.paylink.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import gh.paylink.auth.clients.ServiceClientRegistrar;
+import gh.paylink.auth.clients.ClientRegistrar;
 import gh.paylink.common.correlation.CorrelationId;
 import java.time.Duration;
 import java.util.Map;
@@ -35,7 +35,7 @@ class AuthorizationServerIT extends IntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ServiceClientRegistrar registrar;
+    private ClientRegistrar registrar;
 
     private RestClient http;
 
@@ -122,8 +122,9 @@ class AuthorizationServerIT extends IntegrationTest {
         registrar.afterPropertiesSet();
 
         assertThat(jdbc.queryForList("SELECT client_id FROM oauth2_registered_client ORDER BY client_id", String.class))
-                .containsExactly("onboarding-service", "transfer-service");
-        assertThat(jdbc.queryForList("SELECT client_secret FROM oauth2_registered_client", String.class))
+                .containsExactly("onboarding-service", "paylink-web", "transfer-service");
+        assertThat(jdbc.queryForList("SELECT client_secret FROM oauth2_registered_client WHERE client_secret IS NOT NULL",
+                String.class))
                 .allSatisfy(secret -> assertThat(secret).startsWith("{bcrypt}$2"))
                 .doesNotContain(TRANSFER_SECRET, ONBOARDING_SECRET);
         assertThat(token("transfer-service", TRANSFER_SECRET, null).getStatusCode().value()).isEqualTo(200);

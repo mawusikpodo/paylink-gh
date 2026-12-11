@@ -69,14 +69,14 @@ If hop 5 returns 403 or 404, transfer-service refuses with 403 `FORBIDDEN` befor
 
 ## auth-service
 
-- Spring Authorization Server. `users` table (id UUID, username = phone number, BCrypt hash,
-  enabled, created at) and `user_role` (`CUSTOMER`, `ADMIN`). Clients and authorizations are stored
+- Spring Authorization Server. `users` table (id UUID, username = phone number for customers,
+  BCrypt hash, enabled, created at) and `user_role` (`CUSTOMER`, `ADMIN`). Clients and authorizations are stored
   in `auth_db` through the framework's JDBC schema, migrated by Flyway.
 - Registered clients:
 
   | Client | Type | Grant | Scopes | Tokens |
   | --- | --- | --- | --- | --- |
-  | `paylink-web` | public, PKCE required | authorization_code, refresh_token | `openid`, `profile` | access 15 min, refresh 8 h, rotated |
+  | `paylink-web` | public, PKCE required | authorization_code, refresh_token | `openid`, `profile` | access 15 min, refresh rotated, 8 h cap from login (ADR 003 amendment) |
   | `transfer-service` | confidential | client_credentials | `internal.postings` | access 15 min |
   | `onboarding-service` | confidential | client_credentials | `users.write`, `accounts.write` | access 15 min |
 
@@ -87,6 +87,10 @@ If hop 5 returns 403 or 404, transfer-service refuses with 403 `FORBIDDEN` befor
 - A local `ADMIN` user is created at startup only when `PAYLINK_ADMIN_USERNAME` and
   `PAYLINK_ADMIN_PASSWORD` are set. No password is ever in a migration.
 - `POST /internal/users` (scope `users.write`) creates a customer login; onboarding-service calls it.
+  Spec in `docs/api/auth-service.yaml`.
+- The login page is Spring Security's default form for now; the web app's own look comes in Phase 8.
+- CORS: the token, revocation, JWKS, userinfo and discovery endpoints allow the web app origin only.
+- A Client Credentials token has only the scopes requested, so each service asks for its scope.
 
 ## Resource servers (account-service, transfer-service, onboarding-service)
 

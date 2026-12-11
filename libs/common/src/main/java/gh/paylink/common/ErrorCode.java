@@ -16,6 +16,7 @@ public enum ErrorCode {
     TRANSFER_NOT_FOUND(404, "The transfer does not exist"),
     ACCOUNT_NOT_ACTIVE(409, "The account is not active"),
     CUSTOMER_ALREADY_EXISTS(409, "A customer with this phone number already exists"),
+    USER_ALREADY_EXISTS(409, "A user with this username already exists"),
     IDEMPOTENCY_KEY_REUSED(422, "The idempotency key was already used with a different request"),
     INSUFFICIENT_FUNDS(422, "The source account has insufficient funds"),
     RATE_LIMITED(429, "Too many requests"),

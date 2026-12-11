@@ -172,6 +172,7 @@ components:
           - TRANSFER_NOT_FOUND
           - ACCOUNT_NOT_ACTIVE
           - CUSTOMER_ALREADY_EXISTS
+          - USER_ALREADY_EXISTS
           - IDEMPOTENCY_KEY_REUSED
           - INSUFFICIENT_FUNDS
           - RATE_LIMITED

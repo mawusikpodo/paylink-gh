@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 and #24 merged
-(PRs #34, #35). #20 (auth-service scaffold) is in review on branch `feat/20-auth-service`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19, #24 and #20
+merged (PRs #34 to #36). #21 (users, roles, login) is in review on branch `feat/21-users-login`.
 
 ## Done
 
@@ -63,7 +63,15 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
   characters, from the environment; startup fails without them). Client Credentials only, HTTP Basic,
   RS256 JWTs for 15 minutes. Signing key from a PKCS#8 PEM (`PAYLINK_AUTH_SIGNING_KEY`); `kid` = RFC
   7638 thumbprint. `deploy/scripts/dev-secrets.sh` creates the key and secrets in ignored files. Token,
-  JWKS and discovery checked with curl. Build: 166 tests (117 unit, 49 integration)
+  JWKS and discovery checked with curl. Build: 166 tests (117 unit, 49 integration). PR #36 merged
+- 2026-12-11: #21: `users` and `user_role` tables (Flyway V2, BCrypt `{bcrypt}` hashes, roles
+  `CUSTOMER`/`ADMIN`); login form; `paylink-web` public client (PKCE required, exact redirect URIs, no
+  consent screen); access tokens 15 minutes with `sub` = user UUID and `roles`; refresh tokens rotate
+  with an 8-hour cap from login; logout revokes. Spring Authorization Server gives public clients no
+  refresh tokens, so auth-service adds a generator and a public-client authenticator for refresh and
+  revoke only (your call; ADR 003 amended). `POST /internal/users` (scope `users.write`) with spec
+  `docs/api/auth-service.yaml`; first admin from `PAYLINK_ADMIN_USERNAME`/`PASSWORD`; CORS for the web
+  origin. `PkceFlowIT` runs the whole browser flow. Build: 207 tests (139 unit, 68 integration)
 
 ## Next
 
@@ -73,7 +81,8 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #20 PR, then #21 (users, roles, login page, `paylink-web` PKCE client)
+- [ ] Merge the #21 PR, then #22 (account-service as a resource server; shared resource-server
+      setup in `libs/common`, 401/403 as `ProblemDetail`)
 - [ ] Every PR names its stories with `Closes #…` (retro action)
 
 ## Open decisions
@@ -87,9 +96,10 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
 - Decided 2026-12-11 (ADR 003): transfer-service checks wallet ownership by relaying the customer's
   token to `GET /accounts/{id}`, and posts with its own service token. Versioning lives at the
   gateway (`/api/v1` stripped); services keep unversioned paths.
-- Open: auth-service has no springdoc spec. Its endpoints are the standard OAuth 2.0 / OIDC ones,
-  described by `/.well-known/openid-configuration`. The first controller (`POST /internal/users`, #21)
-  brings springdoc and `docs/api/auth-service.yaml`.
+- Decided 2026-12-11 (#21, ADR 003 amendment): `paylink-web` gets rotating refresh tokens through a
+  small extension of Spring Authorization Server, not BFF or silent re-login. Revisit in Phase 8.
+- Open: auth-service's `/internal/**` 401 and 403 are Spring Security's bare responses, not
+  `ProblemDetail`. #22 brings the shared resource-server setup and fixes them everywhere.
 - Open: the JWKS holds one key. The rotation in ADR 003 needs a second, verify-only key in the set;
   add it before the first real rotation (Phase 5 at the latest).
 - Open: gateway flavour. Server WebMVC is preferred (MDC works as in the services); #25 switches to

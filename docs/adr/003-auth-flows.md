@@ -1,6 +1,6 @@
 # ADR 003: OAuth 2.0 flows, JWT access tokens and token lifetimes
 
-- **Status:** Accepted
+- **Status:** Accepted, amended 2026-12-11 (see the end)
 - **Date:** 2026-12-11
 - **Design note:** [phase2-auth-and-gateway.md](../design/phase2-auth-and-gateway.md)
 
@@ -87,3 +87,35 @@ no restart of resource servers.
   (Phase 5) as an extra layer, not a replacement.
 - **Longer access tokens (1 hour) to cut refreshes.** Fewer calls to auth-service, but four times
   the exposure of a stolen token. For a payments API 15 minutes is the common choice.
+
+## Amendment (2026-12-11, #21): refresh tokens for a public client
+
+**Finding.** Spring Authorization Server 7.2 never issues a refresh token to a public client:
+`OAuth2RefreshTokenGenerator` returns nothing when the client authenticated with method `none`, and
+the public-client authenticator only accepts the PKCE code exchange. Decision 5 could not be met as
+written.
+
+**Decision.** auth-service extends the framework rather than drop decision 5:
+
+- `RotatingRefreshTokenGenerator` issues refresh tokens to any client allowed the `refresh_token`
+  grant. Only `paylink-web` is, among public clients.
+- `PublicClientRefreshAuthenticationConverter` and `…Provider` accept a public client by `client_id`
+  alone, on two requests only: the refresh at `/oauth2/token` and the revocation at `/oauth2/revoke`
+  (logout). Introspection and everything else still need a secret. A confidential client that
+  leaves out its secret is refused.
+- The refresh token itself is still checked by the standard provider, including that it was issued
+  to this client.
+
+This follows RFC 9700 (OAuth 2.0 Security BCP), section 4.14.2: a refresh token for a public client
+must either be sender-constrained or rotate. PayLink rotates: every refresh returns a new token and
+the old one stops working (tested). A rotated token keeps the first token's expiry, so the 8 hours
+in decision 5 are a hard cap from login, not a sliding window (tested).
+
+**Also learned.** A Client Credentials token carries only the scopes the service asks for; asking for
+none gives a token with no scopes. Each service names its scope in the token request (#23).
+
+**Alternatives weighed at the time.** No refresh token, re-running Authorization Code with PKCE
+every 15 minutes on the auth-service login session (framework default, but a redirect every 15
+minutes); a backend-for-frontend (strongest, but a new component in Phase 2). Both stay open for
+Phase 8, when the web app is built.
+

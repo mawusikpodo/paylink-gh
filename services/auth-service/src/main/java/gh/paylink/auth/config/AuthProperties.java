@@ -5,8 +5,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -18,15 +20,21 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param signingKey     path to the RSA private key (PKCS#8 PEM) that signs every token, absolute or
  *                       relative to the working directory
- * @param accessTokenTtl how long an access token lasts (ADR 003: 15 minutes)
- * @param clients        services that use the Client Credentials grant, by client id
+ * @param accessTokenTtl  how long an access token lasts (ADR 003: 15 minutes)
+ * @param refreshTokenTtl how long a login lasts: refresh tokens rotate, but never past this from login
+ * @param clients         services that use the Client Credentials grant, by client id
+ * @param webClient       the web app, a public client using Authorization Code with PKCE
+ * @param admin           the first admin, created at startup when set
  */
 @Validated
 @ConfigurationProperties("paylink.auth")
 public record AuthProperties(
         @NotBlank String signingKey,
         @NotNull Duration accessTokenTtl,
-        Map<String, @Valid ServiceClient> clients) {
+        @NotNull Duration refreshTokenTtl,
+        Map<String, @Valid ServiceClient> clients,
+        @NotNull @Valid WebClient webClient,
+        Admin admin) {
 
     public AuthProperties {
         clients = clients == null ? Map.of() : Map.copyOf(clients);
@@ -38,6 +46,27 @@ public record AuthProperties(
      */
     public Path signingKeyPath() {
         return Path.of(signingKey);
+    }
+
+    /**
+     * @param clientId               {@code paylink-web}
+     * @param redirectUris           exact URIs the browser may be sent back to with a code
+     * @param postLogoutRedirectUris exact URIs the browser may be sent to after logout
+     * @param allowedOrigin          the web app's origin, allowed to call the token endpoints (CORS)
+     */
+    public record WebClient(
+            @NotBlank String clientId,
+            @NotEmpty List<URI> redirectUris,
+            List<URI> postLogoutRedirectUris,
+            @NotBlank String allowedOrigin) {
+
+        public WebClient {
+            postLogoutRedirectUris = postLogoutRedirectUris == null ? List.of() : List.copyOf(postLogoutRedirectUris);
+        }
+    }
+
+    /** Both from the environment only; either may be blank, and then no admin is created. */
+    public record Admin(String username, String password) {
     }
 
     /**
