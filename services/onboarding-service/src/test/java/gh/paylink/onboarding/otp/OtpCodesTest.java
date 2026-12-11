@@ -53,6 +53,8 @@ class OtpCodesTest {
     private static OtpCodes codesWithKey(String key) {
         return new OtpCodes(new OnboardingProperties(
                 new OnboardingProperties.Otp(key, Duration.ofMinutes(5), 5, Duration.ofMinutes(1), 5),
-                new OnboardingProperties.AuthService(URI.create("http://localhost:9000"))));
+                new OnboardingProperties.AuthService(URI.create("http://localhost:9000")),
+                new OnboardingProperties.AccountService(URI.create("http://localhost:8081")),
+                new OnboardingProperties.Documents(java.nio.file.Path.of("unused"))));
     }
 }

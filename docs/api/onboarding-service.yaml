@@ -10,8 +10,56 @@ security:
 tags:
 - name: Sign-up
   description: "Open to callers without a token: the customer has no login yet"
+- name: KYC review (ADMIN)
+  description: Needs an ADMIN's token
+- name: KYC (customer)
+  description: Needs the customer's token; the sign-up is found by its subject
 paths:
   /onboarding/signups:
+    get:
+      tags:
+      - KYC review (ADMIN)
+      summary: "List sign-ups by status, oldest submission first"
+      description: Defaults to the review queue (KYC_SUBMITTED).
+      operationId: list
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          default: KYC_SUBMITTED
+          enum:
+          - PENDING_OTP
+          - LOCKED
+          - PHONE_VERIFIED
+          - KYC_SUBMITTED
+          - APPROVED
+          - REJECTED
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseReviewItem"
     post:
       tags:
       - Sign-up
@@ -65,6 +113,117 @@ paths:
               schema:
                 $ref: "#/components/schemas/SignupVerified"
       security: []
+  /onboarding/signups/{id}/reject:
+    post:
+      tags:
+      - KYC review (ADMIN)
+      summary: Reject the KYC with a reason the customer sees
+      description: The customer can submit again.
+      operationId: reject
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ReviewItem"
+  /onboarding/signups/{id}/approve:
+    post:
+      tags:
+      - KYC review (ADMIN)
+      summary: Approve the KYC and open the customer's wallet
+      description: "Opens the GHS wallet in account-service. If that fails (503),\
+        \ the sign-up is still KYC_SUBMITTED and approving again is safe."
+      operationId: approve
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ReviewItem"
+  /onboarding/kyc:
+    post:
+      tags:
+      - KYC (customer)
+      summary: Submit KYC details for review
+      description: "Allowed after the phone is verified, or again after a rejection.\
+        \ The customer must be 18 or older; the selfie must be a JPEG or PNG of at\
+        \ most 2 MB. A Ghana Card already used by another customer gives 409 IDENTITY_ALREADY_REGISTERED."
+      operationId: submit
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/KycForm"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MyOnboarding"
+  /onboarding/signups/{id}/selfie:
+    get:
+      tags:
+      - KYC review (ADMIN)
+      summary: The sign-up's selfie
+      description: "Not cached anywhere (Cache-Control: no-store)."
+      operationId: selfie
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: byte
+            image/png:
+              schema:
+                type: string
+                format: byte
+  /onboarding/me:
+    get:
+      tags:
+      - KYC (customer)
+      summary: Where my onboarding is
+      description: "The status, a rejection reason, and the wallet id once an ADMIN\
+        \ approves."
+      operationId: mine
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MyOnboarding"
 components:
   schemas:
     StartSignupRequest:
@@ -130,6 +289,118 @@ components:
           - KYC_SUBMITTED
           - APPROVED
           - REJECTED
+    RejectRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Shown to the customer
+          example: The selfie does not match the Ghana Card photo. Please take a new
+            one in good light.
+          maxLength: 500
+          minLength: 0
+      required:
+      - reason
+    ReviewItem:
+      type: object
+      properties:
+        signupId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - PENDING_OTP
+          - LOCKED
+          - PHONE_VERIFIED
+          - KYC_SUBMITTED
+          - APPROVED
+          - REJECTED
+        fullName:
+          type: string
+        phoneNumber:
+          type: string
+        ghanaCardNumber:
+          type: string
+        dateOfBirth:
+          type: string
+          format: date
+        kycSubmittedAt:
+          type: string
+          format: date-time
+        reviewedBy:
+          type: string
+        reviewedAt:
+          type: string
+          format: date-time
+        rejectionReason:
+          type: string
+        walletId:
+          type: string
+          format: uuid
+    KycForm:
+      type: object
+      properties:
+        ghanaCardNumber:
+          type: string
+          example: GHA-123456789-0
+          minLength: 1
+          pattern: "GHA-[0-9]{9}-[0-9]"
+        dateOfBirth:
+          type: string
+          format: date
+          description: The customer must be 18 or older
+          example: 1994-03-21
+        selfie:
+          type: string
+          format: binary
+          description: "JPEG or PNG, at most 2 MB"
+      required:
+      - dateOfBirth
+      - ghanaCardNumber
+      - selfie
+    MyOnboarding:
+      type: object
+      properties:
+        signupId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - PENDING_OTP
+          - LOCKED
+          - PHONE_VERIFIED
+          - KYC_SUBMITTED
+          - APPROVED
+          - REJECTED
+        kycSubmittedAt:
+          type: string
+          format: date-time
+        rejectionReason:
+          type: string
+        walletId:
+          type: string
+          format: uuid
+    PageResponseReviewItem:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewItem"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
   securitySchemes:
     bearerToken:
       type: http

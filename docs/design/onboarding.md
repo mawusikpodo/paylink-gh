@@ -61,18 +61,58 @@ Decided while building #27:
 - The gateway's tests run the onboarding-service jar too, and sign up end to end through the
   gateway with the code read from the service's log.
 
-## #28: KYC and approval (built next; details confirmed then)
+## #28: KYC and approval
 
-- `POST /onboarding/kyc` with the customer's token: Ghana Card number (`GHA-XXXXXXXXX-X`), date of
-  birth (18 or older), selfie (JPEG or PNG, at most 2 MB). The record is found by the token's `sub`.
-  The selfie goes behind a `DocumentStore` interface, stored on local disk first; MinIO later.
-- `ADMIN` endpoints list `KYC_SUBMITTED` records and approve or reject with a reason. Approval opens
-  the wallet: `POST /accounts` with `accounts.write` and the login's id as `authUserId`.
-- No transfer before approval holds without extra code. There is no wallet, and transfer-service
-  refuses a source wallet the caller does not own.
-- Personal data (name, phone, card number, date of birth) never appears in logs. Request objects mask
-  it in `toString`, log lines name the sign-up id, and a test scans the captured logs of a full
-  onboarding for the values used.
+| Call (through the gateway, `/api/v1` + ...) | Who | What happens |
+|---|---|---|
+| `POST /onboarding/kyc` (multipart: `ghanaCardNumber`, `dateOfBirth`, `selfie`) | the customer | Their sign-up (found by the token's `sub`) becomes `KYC_SUBMITTED`; allowed from `PHONE_VERIFIED` or `REJECTED` |
+| `GET /onboarding/me` | the customer | Status, the rejection reason if any, and the wallet id once approved |
+| `GET /onboarding/signups?status=KYC_SUBMITTED` | `ADMIN` | The review queue, oldest first, with the KYC details |
+| `GET /onboarding/signups/{id}/selfie` | `ADMIN` | The selfie image |
+| `POST /onboarding/signups/{id}/approve` | `ADMIN` | Opens the wallet in account-service, then `APPROVED` with the wallet id |
+| `POST /onboarding/signups/{id}/reject` `{reason}` | `ADMIN` | `REJECTED` with the reason, which the customer sees; they can submit again |
+
+- **Checks:**
+  - Ghana Card number must match `GHA-` + 9 digits + `-` + 1 digit.
+  - The customer must be 18 or older on the service's clock, and born after 1900.
+  - The selfie must be JPEG or PNG by its first bytes (not the name or declared type), at most
+    2 MB.
+  - One card number may belong to only one sign-up that is submitted or approved. A second
+    gives 409 `IDENTITY_ALREADY_REGISTERED`.
+- **Selfie storage:** behind `DocumentStore`.
+  - For now `LocalDocumentStore` writes to `ONBOARDING_DOCUMENTS_DIR` with owner-only
+    permissions. The default is under the system temp directory, for development only.
+  - The database keeps only the file's key. MinIO replaces it in Phase 7 without changing callers.
+- **Approval:**
+  - Approval runs under the sign-up's row lock, so two admins cannot open two wallets.
+  - It calls `POST /accounts` with onboarding-service's `accounts.write` token, the full name, the
+    phone number and the login id as `authUserId`.
+  - If account-service fails, the sign-up stays `KYC_SUBMITTED`, so approving again is safe.
+  - A wallet that opened but whose reply was lost comes back as 409 on retry. Fixing that is the
+    same Phase 3 idempotency work as #27's login.
+  - The approving admin's id and the time are recorded.
+- **No transfer before approval:** needs no new code. Until approval the customer has no wallet,
+  and transfer-service refuses any source wallet the caller does not own. The gateway test signs
+  up, tries to read a wallet, gets approved, then reads its own wallet.
+- **No personal data in logs:**
+  - Request objects and the entity mask their `toString`, and log lines name the sign-up id
+    only.
+  - A unique-key failure is caught in the service, because Postgres puts the duplicate value in
+    its error message. Hibernate's SQL error logger is turned off for the same reason.
+  - A test runs a full onboarding and scans everything logged for the name, phone, card number
+    and date of birth.
+
+Decided while building #28:
+
+- onboarding-service has two Client Credentials registrations, `auth-service` (`users.write`) and
+  `account-service` (`accounts.write`). Each call carries only the scope it needs.
+- `AccountClient` logs why a wallet could not be opened: the HTTP status or the exception class,
+  with the login id. It never logs the request.
+- The integration tests run the real account-service jar, and the approval test reads the new
+  wallet back with the customer's own token.
+
+New error codes: `ONBOARDING_STEP_NOT_ALLOWED` (409: the sign-up is not at a step that allows this),
+`IDENTITY_ALREADY_REGISTERED` (409).
 
 ## Shared code
 

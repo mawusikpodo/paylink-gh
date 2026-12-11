@@ -6,13 +6,15 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 @Validated
 @ConfigurationProperties("paylink.onboarding")
-public record OnboardingProperties(@Valid @NotNull Otp otp, @Valid @NotNull AuthService authService) {
+public record OnboardingProperties(@Valid @NotNull Otp otp, @Valid @NotNull AuthService authService,
+                                   @Valid @NotNull AccountService accountService, @Valid @NotNull Documents documents) {
 
     /**
      * @param key            HMAC key for stored codes: at least 32 bytes, as hex. From the environment only.
@@ -35,5 +37,12 @@ public record OnboardingProperties(@Valid @NotNull Otp otp, @Valid @NotNull Auth
     }
 
     public record AuthService(@NotNull URI url) {
+    }
+
+    public record AccountService(@NotNull URI url) {
+    }
+
+    /** @param dir where {@code LocalDocumentStore} keeps KYC files (selfies) */
+    public record Documents(@NotNull Path dir) {
     }
 }
