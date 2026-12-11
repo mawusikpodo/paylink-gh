@@ -1,0 +1,33 @@
+server:
+  port: ${SERVER_PORT:8081}
+  # No authentication until the gateway arrives in Phase 2, so listen on localhost only.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: account-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:account_db}
+    username: ${DB_USER:paylink}
+    # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
+    password: ${DB_PASSWORD:paylink-dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+paylink:
+  reconciliation:
+    # Every night at 02:00 Accra time.
+    cron: "0 0 2 * * *"
+    zone: Africa/Accra
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

@@ -30,7 +30,7 @@ docs/                adr/, design/, runbooks/, postmortems/, retros/, api/, prog
 
 ```bash
 docker compose -f deploy/docker-compose.yml up -d   # Postgres, Redis, Kafka, Kafka UI (localhost:8090)
-./mvnw verify                                      # build, tests, coverage report
+./mvnw verify                                      # build, unit (*Test) + integration (*IT) tests, coverage
 ./mvnw -pl services/<name> spring-boot:run         # run one service
 ```
 
@@ -42,8 +42,11 @@ docker compose -f deploy/docker-compose.yml up -d   # Postgres, Redis, Kafka, Ka
 - Validate every request DTO with Bean Validation; services trust nothing from the client.
 - A service only touches its own database. Cross-service data goes through REST or Kafka events.
 - Every endpoint is documented through springdoc; commit the generated spec to `docs/api/`.
-- Tests: unit tests for rules, Testcontainers for anything touching Postgres, Redis or Kafka.
-  No mocked database in integration tests.
+- Tests: unit tests for rules (`*Test`, surefire), Testcontainers for anything touching Postgres,
+  Redis or Kafka (`*IT`, failsafe). No mocked database in integration tests.
+- Business errors throw `gh.paylink.common.PayLinkException(ErrorCode, detail)`; the shared
+  `ApiExceptionHandler` (auto-configured from `libs/common`) renders them. The detail is shown to clients.
+- Each service's `*ApiIT` regenerates `docs/api/<service>.yaml`; commit it, CI checks it.
 - Logs are structured JSON and carry `correlationId` (from Phase 2).
 - Work happens on branches through PRs using `.github/pull_request_template.md`. Non-trivial
   features get a one-page note in `docs/design/` first; architecture decisions get an ADR.

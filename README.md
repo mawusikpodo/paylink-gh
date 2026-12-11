@@ -7,7 +7,7 @@ Android app. Built to show secure, reliable, observable payment engineering end 
 > **Demo project.** It moves test money between simulated rails only. Never enter real card
 > details or real personal data.
 
-**Status:** Phase 0 (setup). See [docs/progress.md](docs/progress.md).
+**Status:** Phase 1 (core banking services): account-service with a double-entry ledger is in. See [docs/progress.md](docs/progress.md).
 
 ## What it will do
 
@@ -31,9 +31,20 @@ Requirements: JDK 21, Docker with Compose. Maven comes with the wrapper (`./mvnw
 # 1. Start Postgres, Redis, Kafka and Kafka UI
 docker compose -f deploy/docker-compose.yml up -d
 
-# 2. Build and test everything
+# 2. Build and test everything (unit tests, then Testcontainers integration tests)
 ./mvnw verify
+
+# 3. Run a service
+./mvnw -pl services/account-service spring-boot:run
 ```
+
+| Service | Port | Swagger UI | Spec |
+| --- | --- | --- | --- |
+| account-service | 8081 | http://localhost:8081/swagger-ui/index.html | [docs/api/account-service.yaml](docs/api/account-service.yaml) |
+
+Until the gateway arrives in Phase 2 the services have no authentication, so they listen on
+`127.0.0.1` only. To give a wallet test money, post from the seeded `FUNDING` system account
+(`00000000-0000-0000-0000-000000000001`) to `POST /internal/postings`.
 
 Kafka UI is at http://localhost:8090. Postgres listens on `localhost:5432` (user `paylink`,
 password `paylink-dev`, local only), with one database per service.

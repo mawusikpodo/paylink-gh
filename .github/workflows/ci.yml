@@ -30,6 +30,15 @@ jobs:
       - name: Verify (compile, unit tests, coverage report)
         run: ./mvnw -B -ntp verify
 
+      - name: Check the committed OpenAPI specs match the code
+        run: |
+          if [ -n "$(git status --porcelain -- docs/api)" ]; then
+            git status --porcelain -- docs/api
+            git diff -- docs/api
+            echo "::error::docs/api is out of date. Run ./mvnw verify and commit the regenerated specs."
+            exit 1
+          fi
+
       - name: Upload test and coverage reports
         if: always()
         uses: actions/upload-artifact@v7

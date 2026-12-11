@@ -1,0 +1,70 @@
+package gh.paylink.account.service;
+
+import gh.paylink.account.domain.Account;
+import gh.paylink.account.domain.AccountRepository;
+import gh.paylink.account.domain.Customer;
+import gh.paylink.account.domain.CustomerRepository;
+import gh.paylink.account.domain.LedgerEntry;
+import gh.paylink.account.domain.LedgerEntryRepository;
+import gh.paylink.common.ErrorCode;
+import gh.paylink.common.PayLinkException;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AccountService {
+
+    private final CustomerRepository customers;
+    private final AccountRepository accounts;
+    private final LedgerEntryRepository entries;
+
+    public AccountService(CustomerRepository customers, AccountRepository accounts, LedgerEntryRepository entries) {
+        this.customers = customers;
+        this.accounts = accounts;
+        this.entries = entries;
+    }
+
+    /** A wallet together with its owner; the owner is empty for system accounts. */
+    public record AccountView(Account account, Optional<Customer> customer) {
+    }
+
+    @Transactional
+    public AccountView openWallet(String fullName, String phoneNumber) {
+        // The unique constraint still catches a race between two sign-ups with the same number.
+        if (customers.existsByPhoneNumber(phoneNumber)) {
+            throw new PayLinkException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
+        }
+        Customer customer = customers.save(new Customer(fullName.strip(), phoneNumber));
+        Account wallet = accounts.save(Account.openWallet(customer.getId()));
+        return new AccountView(wallet, Optional.of(customer));
+    }
+
+    @Transactional(readOnly = true)
+    public AccountView get(UUID accountId) {
+        Account account = require(accountId);
+        Optional<Customer> customer = Optional.ofNullable(account.getCustomerId()).flatMap(customers::findById);
+        return new AccountView(account, customer);
+    }
+
+    @Transactional(readOnly = true)
+    public Account balance(UUID accountId) {
+        return require(accountId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LedgerEntry> entries(UUID accountId, int page, int size) {
+        require(accountId);
+        Sort newestFirst = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        return entries.findByAccountId(accountId, PageRequest.of(page, size, newestFirst));
+    }
+
+    private Account require(UUID accountId) {
+        return accounts.findById(accountId)
+                .orElseThrow(() -> new PayLinkException(ErrorCode.ACCOUNT_NOT_FOUND, "Account " + accountId + " does not exist"));
+    }
+}
