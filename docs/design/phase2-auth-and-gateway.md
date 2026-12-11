@@ -162,6 +162,9 @@ Decided while building #25:
 - #31 (stretch) added partner clients: role `PARTNER`, the name enquiry only, a quota per partner and
   Micrometer usage metrics. The gateway's actuator moved to its own management port. Details:
   [partner-access.md](partner-access.md).
+- #32 (stretch) published the developer portal from `docs/api` (`docs/portal`, GitHub Pages).
+- #33 (stretch) put the partner name enquiry behind Kong 3.9 (open source, DB-less) locally, to
+  compare a product gateway with this one: [kong.md](kong.md).
 
 Decided while building #26:
 

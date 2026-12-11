@@ -27,6 +27,8 @@ Thumbs.db
 *.jks
 application-local.yml
 application-local.properties
+# Rendered by deploy/scripts/kong-config.sh from this machine's signing key
+deploy/kong/kong.yml
 
 # Node (web app, Phase 8)
 node_modules/
