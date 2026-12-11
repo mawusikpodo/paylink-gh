@@ -6,8 +6,9 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #26 merged
-(PRs #34 to #40). #29 (API versioning) is in review on branch `feat/29-api-versioning`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #26 and #29
+merged (PRs #34 to #41). #30 (the Phase 2 gate) is in review on branch `feat/30-phase2-gate`;
+onboarding (#27, #28) is next.
 
 ## Done
 
@@ -111,7 +112,13 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
   writes the three headers; `AddResponseHeader` could not, because it splits the HTTP date at its
   comma. `VersioningIT` checks every configured route is under `/api/v1`, that `/accounts` and
   `/api/v2` are 404, and that a deprecated route's headers reach the client. Build: 260 tests
-  (148 unit, 112 integration)
+  (148 unit, 112 integration). PR #41 merged
+- 2026-12-11: #30, the Phase 2 gate: `Phase2GateIT` sends one transfer through the gateway and
+  finds the same correlation ID in the JSON logs of the gateway, transfer-service and
+  account-service. It checks a caller's ID and one the gateway creates. The gateway now logs one
+  line per request (`method`, `path`, `status`, `durationMs` as fields), which the gate needed and
+  on-call can query (runbook updated). Row added to `docs/metrics.md`. Build: 262 tests (148 unit,
+  114 integration)
 
 ## Next
 
@@ -121,7 +128,7 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #29 PR, then #30 (the Phase 2 gate)
+- [ ] Merge the #30 PR, then tick the Phase 2 gate in the plan; then onboarding #27 and #28
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
