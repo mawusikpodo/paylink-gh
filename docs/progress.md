@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 1 complete (account-service PR #15, transfer-service PR #16, both merged). Next: Phase 2,
-auth-service, onboarding-service, the API gateway and correlation IDs.
+Phase 2 started (auth server, API gateway, correlation IDs, onboarding). #19 (ADR 003 and the
+design note) is in review on branch `docs/19-auth-design`.
 
 ## Done
 
@@ -46,6 +46,10 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
   parallel-transfer result in `docs/metrics.md` for #11. `@WebMvcTest` slices now load the shared
   error handler. Build: 118 tests (79 unit, 39 integration). Corrected earlier notes that said 111
   tests and that Phase 1 had no board
+- 2026-12-11: #19: ADR 003 (Authorization Code + PKCE for `paylink-web`, Client Credentials between
+  services, RS256 JWTs for 15 minutes, refresh tokens rotated with an 8-hour cap, JWKS key rotation)
+  and `docs/design/phase2-auth-and-gateway.md` (request path, which token each hop carries, ports,
+  clients and scopes, gateway routes, correlation-ID rules)
 
 ## Next
 
@@ -54,6 +58,7 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
       49 points; #31 to #33 are stretch (10 points). Suggested order: #19 ADR 003 and design note,
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
+- [ ] Merge the #19 PR, then #24 (correlation ID and JSON logs in `libs/common`)
 - [ ] Every PR names its stories with `Closes #…` (retro action)
 
 ## Open decisions
@@ -64,6 +69,11 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
   the JRE image.
 - Open: Phase 2 core is 49 points for two weeks, against Phase 1's plan of 39 points in three. If
   it runs long, move onboarding (#27, #28; 13 points) to a later sprint.
+- Decided 2026-12-11 (ADR 003): transfer-service checks wallet ownership by relaying the customer's
+  token to `GET /accounts/{id}`, and posts with its own service token. Versioning lives at the
+  gateway (`/api/v1` stripped); services keep unversioned paths.
+- Open: gateway flavour. Server WebMVC is preferred (MDC works as in the services); #25 switches to
+  the reactive flavour if its Redis rate limiter does not fit.
 - Open: settling `PENDING` transfers after a timeout (retry the idempotent posting, then
   `COMPLETED` or `FAILED`) is Phase 3 work. Until then they stay `PENDING`.
 
