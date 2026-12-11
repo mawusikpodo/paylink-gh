@@ -1,0 +1,2 @@
+# Lets @WebMvcTest slices in every service use the shared RFC 7807 error handling.
+gh.paylink.common.web.PayLinkWebAutoConfiguration
