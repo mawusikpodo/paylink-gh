@@ -131,8 +131,9 @@ onboarding after KYC approval, not by customers directly.
 - A servlet filter in `libs/common` puts it in MDC as `correlationId`, returns it on the response,
   and clears MDC when the request ends.
 - A `RestClient` interceptor copies it onto outgoing calls, including the token request at hop 6.
-- Logs are JSON (logstash-logback-encoder) with `correlationId` on every line. Kafka headers follow in
-  Phase 3.
+- Logs are JSON in Logstash format, written by Spring Boot's built-in structured logging (no extra
+  library), with `correlationId` on every line of a request. Kafka headers follow in Phase 3.
+  Reading them: [runbooks/logs.md](../runbooks/logs.md).
 
 ## Onboarding (summary; details with #27 and #28)
 

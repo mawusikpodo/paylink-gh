@@ -58,6 +58,7 @@ public class TransferService {
         transfer.moveTo(TransferStatus.DEBITED);
         transfer.moveTo(TransferStatus.SENT);
         transfer.moveTo(TransferStatus.COMPLETED);
+        log.info("Transfer {} completed", transfer.getId());
         return transfers.save(transfer);
     }
 

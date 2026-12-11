@@ -31,3 +31,9 @@ paylink:
 springdoc:
   api-docs:
     path: /v3/api-docs
+
+logging:
+  structured:
+    format:
+      # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
+      console: ${LOG_FORMAT:logstash}
