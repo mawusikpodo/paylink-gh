@@ -24,7 +24,8 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * Everything behind the gateway, for real: Postgres, auth-service, account-service and
- * transfer-service, each from the jar its module built earlier in the reactor, on one Docker network.
+ * transfer-service, each from the jar its module built earlier in the reactor, on one Docker network,
+ * and Redis for the rate limit.
  * auth-service signs with {@link #TOKENS}' key, so customer tokens minted by tests are accepted.
  */
 public final class Services {
@@ -48,6 +49,8 @@ public final class Services {
                     MountableFile.forHostPath(REPO.resolve("deploy/postgres/init-databases.sql")),
                     "/docker-entrypoint-initdb.d/01-init-databases.sql");
 
+    public static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+
     public static final GenericContainer<?> AUTH_SERVICE = service("auth-service", 9000, "auth_db")
             .withCopyFileToContainer(MountableFile.forHostPath(TOKENS.writePrivateKeyPem()), "/app/signing-key.pem")
             .withEnv("PAYLINK_AUTH_SIGNING_KEY", "/app/signing-key.pem")
@@ -66,6 +69,7 @@ public final class Services {
 
     static {
         TRANSFER_SERVICE.start(); // and everything it depends on
+        REDIS.start();
     }
 
     private Services() {

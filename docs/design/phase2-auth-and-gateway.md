@@ -156,6 +156,20 @@ Decided while building #25:
   client.
 - The onboarding route exists already. #27 opens its sign-up and OTP paths to callers without a token.
 
+Decided while building #26:
+
+- A servlet filter after Spring Security, not the gateway's `Bucket4jFilterFunctions`. The built-in
+  filter answers 429 with no body and no `Retry-After`; ours returns the `RATE_LIMITED` problem.
+- Only `POST /api/v1/transfers` counts; reading a transfer or polling its status does not.
+- Bucket4j token bucket per `sub` in Redis (`paylink:rate:transfers:<sub>`): 10, refilled one every
+  6 seconds, so after the 11th request `Retry-After` is at most 6. A fixed one-minute window would
+  allow 20 in a few seconds across its edge. Keys expire once the bucket would be full again.
+- Responses carry `X-RateLimit-Remaining` (exposed to the web app through CORS).
+- Redis down: fail open. The request goes through unlimited and a warning is logged. Redis gets
+  500 ms (connect and command), and commands fail at once while it is disconnected, so an outage
+  costs transfers little time. Failing closed would stop every customer's transfers because of a
+  cache outage; the services still check every request. One line to flip if that call changes.
+
 ## Correlation ID
 
 - Header `X-Correlation-Id`. The first service to see a request without one creates a UUID; in

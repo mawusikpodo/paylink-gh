@@ -54,6 +54,12 @@ paylink:
   gateway:
     cors:
       allowed-origins: ${PAYLINK_WEB_ORIGIN:http://localhost:5173}
+    # #26: 10 transfer requests a minute per customer, refilled one every 6 seconds.
+    rate-limit:
+      redis-url: ${REDIS_URL:redis://localhost:6379}
+      redis-timeout: 500ms
+      transfers-per-period: 10
+      period: 1m
 
 management:
   endpoints:
