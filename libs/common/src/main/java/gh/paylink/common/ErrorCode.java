@@ -21,6 +21,7 @@ public enum ErrorCode {
     SIGNUP_ALREADY_COMPLETED(409, "This sign-up has already been verified"),
     ONBOARDING_STEP_NOT_ALLOWED(409, "The sign-up is not at a step that allows this"),
     IDENTITY_ALREADY_REGISTERED(409, "This Ghana Card is already registered to another customer"),
+    IDEMPOTENCY_KEY_IN_PROGRESS(409, "A request with this idempotency key is still being processed"),
     OTP_EXPIRED(410, "The code has expired; sign up again for a new one"),
     IDEMPOTENCY_KEY_REUSED(422, "The idempotency key was already used with a different request"),
     INSUFFICIENT_FUNDS(422, "The source account has insufficient funds"),

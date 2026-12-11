@@ -8,7 +8,8 @@ Update this at the end of every working session so the next one starts where thi
 
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
-#51, ghipss-simulator, is in review on branch `feat/51-ghipss-simulator`.
+Merged: #51 (ghipss-simulator, PR #62). #52, idempotency keys, is in review on branch
+`feat/52-idempotency-keys`.
 
 Phase 2 is complete, stretch stories included: #19 to #33 merged (PRs #34 to #48); the developer
 portal is live at https://mawusikpodo.github.io/paylink-gh/.
@@ -181,6 +182,12 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   before anything is recorded; a reference is acted on once per client. The fault code moved to
   `simulators/simulator-support` (an auto-configuration both simulators use). Scope `ghipss`
   granted to the transfer-service client. Build: 377 tests (184 unit, 193 integration)
+- 2026-12-11: #52, `Idempotency-Key` on `POST /transfers`: `idempotency_key` table (V2) keyed by
+  caller and key, written in the transaction that creates the PENDING transfer. Same key and request:
+  the first transfer as it stands, `Idempotent-Replayed: true`; different request 422; still running
+  409 with `Retry-After: 1` (also after a 2 s lock wait). Keys last 24 h; an hourly job deletes them.
+  100 parallel requests with one key made one transfer and one debit. The gateway's CORS allows the
+  header and exposes the marker; the portal documents it. Build: 391 tests (187 unit, 204 integration)
 
 ## Next
 
@@ -190,8 +197,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Merge the #51 PR. Suggested order after it: #52
-      idempotency keys, #53 MoMo transfers, #54 bank transfers, #55 Resilience4j, #56 outbox,
+- [ ] Merge the #52 PR. Suggested order after it: #53 MoMo transfers, #54 bank transfers, #55 Resilience4j, #56 outbox,
       #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and

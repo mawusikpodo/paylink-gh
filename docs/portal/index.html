@@ -138,6 +138,7 @@ curl -s -H "Authorization: Bearer $CUSTOMER_TOKEN" http://localhost:8080/api/v1/
 
   <h3>Customer: send money</h3>
   <pre><code>curl -s -i -H "Authorization: Bearer $CUSTOMER_TOKEN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 8a4c2b1e-6f0d-4c3a-9b7e-2d5f1a0c9e84" \
   -d '{"sourceAccountId": "3f6c1a52-…", "destinationAccountId": "b0e4d8c1-…",
        "amount": 150.00, "narration": "Rent for December"}' \
   http://localhost:8080/api/v1/transfers</code></pre>
@@ -152,6 +153,31 @@ X-RateLimit-Remaining: 9
     Amounts are decimal GHS with at most two places. The source must be one of the caller's own
     wallets. A refused transfer is still recorded: follow its <code>Location</code> to see why it
     failed.
+  </p>
+
+  <h3 id="idempotency">Retrying safely: <code>Idempotency-Key</code></h3>
+  <p>
+    Make up a UUID for each transfer and send it as <code>Idempotency-Key</code>. If the reply is
+    lost (a timeout, a dropped connection, a <code>503</code>), send the same request again with the
+    same key: money moves at most once.
+  </p>
+  <table>
+    <thead><tr><th>Second request with the key</th><th>Answer</th></tr></thead>
+    <tbody>
+      <tr><td>Same request, first one finished</td>
+        <td>The first transfer as it stands now, with the status code it got (<code>201</code>, or its
+          refusal such as <code>422 INSUFFICIENT_FUNDS</code>) and <code>Idempotent-Replayed: true</code></td></tr>
+      <tr><td>Same request, first one still running</td>
+        <td><code>409 IDEMPOTENCY_KEY_IN_PROGRESS</code> with <code>Retry-After: 1</code>, and the
+          <code>transferId</code> once there is one</td></tr>
+      <tr><td>Different request</td><td><code>422 IDEMPOTENCY_KEY_REUSED</code>; nothing is sent</td></tr>
+    </tbody>
+  </table>
+  <p>
+    "Same request" means the same accounts, amount (<code>40</code> and <code>40.00</code> are the
+    same) and narration. Keys belong to the signed-in caller and last 24 hours. A request refused
+    as invalid (<code>400</code>) does not use up its key. The header is optional, but PayLink's own
+    apps always send it.
   </p>
 
   <h2 id="errors">Errors</h2>
