@@ -1,0 +1,191 @@
+# Design note: rail simulators, idempotency and resilience (Phase 3)
+
+- **Status:** Accepted
+- **Date:** 2026-12-11
+- **Decision record:** [ADR 004](../adr/004-rails-and-idempotency.md) (async rails, keys, outbox)
+- **Stories:** #49 to #59
+
+## Goal
+
+Customers send money to MoMo numbers and bank accounts through two simulated rails that fail on
+purpose, and no transfer is ever debited twice. Done when a k6 run with simulator faults on shows
+the failure rate with and without the protections, and zero duplicate debits with them (#59).
+
+## Components
+
+| Component | New or changed | Role |
+|---|---|---|
+| `simulators/momo-simulator` | New (#50) | Disbursements and collections; settles later and calls a webhook; fault injection |
+| `simulators/ghipss-simulator` | New (#51) | Bank name enquiry and transfers; answers status queries; fault injection |
+| transfer-service | Changed (#52 to #58) | Idempotency keys, rail clients with Resilience4j, callbacks, jobs, outbox |
+| account-service | Changed (#53, #54) | `MOMO_CLEARING` and `GHIPSS_CLEARING` system accounts (Flyway) |
+| auth-service | Changed (#50, #51) | Scopes `momo` and `ghipss` for the `transfer-service` client |
+| `services/notification-service` | New (#57) | Consumes `transfer-events`, sends simulated SMS |
+| Kafka | First used (#56) | Topic `transfer-events`, 3 partitions, keyed by transfer id |
+
+The simulators are their own small Spring Boot apps with their own databases, like real rails: they
+know nothing of PayLink's ledger. They trust tokens from PayLink's auth-service, a simplification; a
+real rail issues its own credentials.
+
+## A MoMo transfer
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Web or Android app
+    participant TS as transfer-service
+    participant AS as account-service
+    participant MoMo as momo-simulator
+    App->>TS: POST /transfers (MOMO, Idempotency-Key)
+    TS->>TS: insert key + transfer PENDING (one transaction)
+    TS->>AS: posting: wallet → MOMO_CLEARING (ref = transfer id)
+    AS-->>TS: posted
+    TS->>TS: DEBITED (+ outbox row)
+    TS->>MoMo: POST /disbursements (reference = transfer id)
+    MoMo-->>TS: 202 accepted
+    TS->>TS: SENT (+ outbox row)
+    TS-->>App: 202, Location: /transfers/{id}
+    Note over MoMo: settles after a delay
+    MoMo->>TS: POST /internal/rails/momo/callbacks (HMAC signed)
+    alt paid out
+        TS->>TS: COMPLETED (+ outbox row)
+    else failed
+        TS->>AS: posting REVERSAL: MOMO_CLEARING → wallet
+        TS->>TS: REVERSED (+ outbox row)
+    end
+    TS-->>MoMo: 200
+```
+
+The request returns after step 8 at the latest. If the send in step 6 times out or the breaker is
+open, the transfer stays `DEBITED` and the client still gets `202`; the dispatch job sends it later.
+
+## A bank transfer
+
+The same until `SENT`, with `GHIPSS_CLEARING` and `POST /transfers` at ghipss-simulator. Before it,
+the app calls a name enquiry so the customer sees whose account it is. GhIPSS sends no callback:
+
+```mermaid
+sequenceDiagram
+    participant Job as status job (transfer-service)
+    participant GH as ghipss-simulator
+    participant AS as account-service
+    loop every 15 s, transfers in SENT
+        Job->>GH: GET /transfers/{reference}
+        alt SETTLED
+            Job->>Job: COMPLETED
+        else REJECTED
+            Job->>AS: posting REVERSAL
+            Job->>Job: REVERSED
+        else still processing
+            Job->>Job: leave SENT
+        end
+    end
+```
+
+## States, and who moves them
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: request (transfer + key saved)
+    PENDING --> DEBITED: posting accepted
+    PENDING --> FAILED: posting refused (funds, account)
+    DEBITED --> SENT: rail accepted the reference
+    DEBITED --> REVERSED: rail refused it outright
+    SENT --> COMPLETED: callback or status says paid
+    SENT --> REVERSED: callback or status says failed
+    COMPLETED --> [*]
+    FAILED --> [*]
+    REVERSED --> [*]
+```
+
+| Stuck in | For more than | The reconciliation job (#58) | Why that is safe |
+|---|---|---|---|
+| `PENDING` | 1 minute | Posts the debit again | The ledger posts a transfer id once; a lost first posting is found, not repeated |
+| `DEBITED` | 1 minute | Sends to the rail again | The rail pays a reference once |
+| `SENT` | 5 minutes | Asks the rail for the status | Only reads; a result goes through the state machine |
+| `SENT`, unknown to the rail after a resend | 30 minutes | Flags it for an admin | No automatic reversal of money that may have been paid |
+
+Each job takes its transfers with `SELECT … FOR UPDATE SKIP LOCKED`, so two instances never work on
+the same transfer.
+
+## Idempotency keys (#52)
+
+```sql
+CREATE TABLE idempotency_key (
+    caller        VARCHAR(64) NOT NULL,   -- the token's sub
+    key           UUID        NOT NULL,
+    request_hash  CHAR(64)    NOT NULL,   -- SHA-256 of the validated request, canonical JSON
+    transfer_id   UUID        NOT NULL REFERENCES transfer (id),
+    created_at    TIMESTAMPTZ NOT NULL,
+    expires_at    TIMESTAMPTZ NOT NULL,   -- created_at + 24 h; a job deletes expired keys
+    PRIMARY KEY (caller, key)
+);
+```
+
+1. Bean Validation runs first. An invalid request is `400` and nothing is stored, so the client
+   may fix it and reuse the key.
+2. The key row and the `PENDING` transfer are inserted in one transaction. A second request with
+   the same key waits on the primary key until the first commits (a 2-second `lock_timeout`, then
+   `409` with `Retry-After: 1`), then finds the row.
+3. Found, same hash: return the transfer as it stands now, with the status code a new request would
+   get (`201` wallet, `202` rail) and `Idempotent-Replayed: true`.
+4. Found, other hash: `422 IDEMPOTENCY_KEY_REUSED`.
+
+The response is not stored: the transfer is. A client that retries after a lost reply sees the
+transfer's current state, which is more useful than a copy of the first reply.
+
+## Callbacks (#53)
+
+- `POST /internal/rails/momo/callbacks`, reachable only on the internal network, never through the
+  gateway. Body: reference, status, rail transaction id, timestamp.
+- Header `X-Momo-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">` with
+  `MOMO_WEBHOOK_SECRET`, compared in constant time; refused when `t` is more than 5 minutes off.
+- Unknown reference: `404`, logged. A finished transfer: `200` and nothing changes; a conflicting
+  result (failed after paid) is logged as an error for an admin.
+
+## Resilience settings (#55)
+
+| Setting | MoMo | GhIPSS | Why |
+|---|---|---|---|
+| Time limiter | 3 s | 3 s | The simulators' slow mode adds 2 s; past 3 s the rail is treated as down |
+| Retry | 3 attempts, 200 ms × 2ⁿ, ±50% jitter | same | Timeouts and 5xx only; 4xx means the request is wrong |
+| Circuit breaker | 50% failures over the last 20 calls, open 30 s, 3 trial calls | same | Stops piling requests onto a rail that is down |
+| Bulkhead | 20 concurrent calls | 10 | One slow rail cannot take every request thread |
+
+Breaker state, retries and calls are Micrometer metrics per rail. The flag
+`paylink.transfers.protections.enabled=false` turns off retries and idempotency keys for the
+before-and-after measurement only.
+
+## Events (#56, #57)
+
+`transfer-events`, JSON, one event per state change:
+
+```json
+{
+  "eventId": "6f1c…", "eventType": "TransferStatusChanged", "schemaVersion": 1,
+  "transferId": "5d2f…", "type": "MOMO", "status": "COMPLETED", "previousStatus": "SENT",
+  "sourceAccountId": "3f6c…", "amount": "150.00", "currency": "GHS", "occurredAt": "…"
+}
+```
+
+- The destination (a phone number or bank account) is not in the event; a consumer that needs it
+  asks transfer-service. Fewer copies of personal data.
+- The outbox poller runs every 500 ms under an advisory lock, publishes at most 100 rows in id
+  order with an idempotent producer, then marks them sent. Sent rows are deleted after 7 days.
+- notification-service keeps processed event ids, so a redelivered event sends no second SMS.
+  Retry topics back off 1 s, 10 s and 60 s, then the event goes to `transfer-events.DLT`.
+
+## Measuring it (#59)
+
+k6: 50 virtual users, 10 minutes, a mix of wallet, MoMo and bank transfers, each retried by the
+script like a phone on a bad network. Faults on both simulators: 15% `5xx`, 5% timeouts, 2 s latency
+on 10% of calls, 5% duplicate callbacks. Two runs, protections off then on. Recorded in
+`docs/metrics.md`: the share of transfers that end `FAILED` or `REVERSED` because of a fault, and the
+count of duplicate debits (ledger postings that are not explained by a single transfer).
+
+## Out of scope
+
+- End-of-day settlement of the clearing accounts with the rails.
+- MoMo top-ups (collections into a wallet): the simulator supports them in #50; the PayLink side
+  follows once transfers out work.
+- Idempotency keys on wallet creation and sign-up.

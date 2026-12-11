@@ -6,11 +6,11 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 core is done: #19 to #30 merged (PRs #34 to #44), and the gate and every Phase 2 task are
-ticked in the plan; retro in `docs/retros/phase2.md` (PR #45). Decided to finish the stretch
-stories before Phase 3, in the order #31, #32, #33. #31 and #32 merged (PRs #46, #47; the portal is
-live at https://mawusikpodo.github.io/paylink-gh/). #33 (Kong) is in review on branch
-`feat/33-kong-route`; it is the last Phase 2 story.
+Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
+board (46 points). #49, ADR 004 and the design note, is in review on branch `docs/49-adr-rails`.
+
+Phase 2 is complete, stretch stories included: #19 to #33 merged (PRs #34 to #48); the developer
+portal is live at https://mawusikpodo.github.io/paylink-gh/.
 
 ## Done
 
@@ -157,13 +157,22 @@ live at https://mawusikpodo.github.io/paylink-gh/). #33 (Kong) is in review on b
   config with the public key. `KongRouteIT` (7 tests) runs it in containers in front of
   account-service. Comparison with Spring Cloud Gateway: `docs/design/kong.md`. Build: 330 tests
   (171 unit, 159 integration).
+- 2026-12-11: PR #48 (#33, Kong) merged: Phase 2 done with all stretch stories. Phase 3 stories
+  #49 to #59 created on the board (Phase 3, estimates, Backlog), from the plan's Phase 3 section
+- 2026-12-11: #49, ADR 004 (`docs/adr/004-rails-and-idempotency.md`) and the Phase 3 design note
+  (`docs/design/phase3-rails.md`): rail transfers answer 202 and settle later through per-rail
+  clearing accounts; the transfer id is the reference to the ledger and the rails; unclear outcomes
+  roll forward; idempotency keys in Postgres, in the transfer's transaction; MoMo by signed webhook,
+  GhIPSS by polling; Resilience4j per rail; transactional outbox to `transfer-events`
 
 ## Next
 
 - [ ] Add your own notes to `docs/retros/phase1.md`
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
 - [ ] Add your own notes to `docs/retros/phase2.md`
-- [ ] Merge the #33 PR; then Phase 3 (simulated GhIPSS and MoMo rails)
+- [ ] Merge the #49 PR. Suggested order after it: #50 momo-simulator, #51 ghipss-simulator, #52
+      idempotency keys, #53 MoMo transfers, #54 bank transfers, #55 Resilience4j, #56 outbox,
+      #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and
       `DEMO_PARTNER_CLIENT_SECRET` to `deploy/.env`
