@@ -8,8 +8,9 @@ Update this at the end of every working session so the next one starts where thi
 
 Phase 2 core is done: #19 to #30 merged (PRs #34 to #44), and the gate and every Phase 2 task are
 ticked in the plan; retro in `docs/retros/phase2.md` (PR #45). Decided to finish the stretch
-stories before Phase 3, in the order #31, #32, #33. #31 merged (PR #46); #32 (developer portal)
-is in review on branch `feat/32-developer-portal`.
+stories before Phase 3, in the order #31, #32, #33. #31 and #32 merged (PRs #46, #47; the portal is
+live at https://mawusikpodo.github.io/paylink-gh/). #33 (Kong) is in review on branch
+`feat/33-kong-route`; it is the last Phase 2 story.
 
 ## Done
 
@@ -150,20 +151,22 @@ is in review on branch `feat/32-developer-portal`.
   gateway (`/api/v1`) and drops `/internal/**`. The guide covers getting a partner or customer
   token, example requests, the error codes (generated from `ErrorCode.java`), limits and versions.
   `.github/workflows/portal.yml` builds it on PRs and publishes it to GitHub Pages from `main`.
+- 2026-12-11: #33 (stretch), Kong: the partner name enquiry behind Kong 3.9.5 (open source,
+  DB-less) with the `jwt`, `rate-limiting` (Redis), `request-transformer` and `correlation-id`
+  plugins, in docker-compose under the `kong` profile. `deploy/scripts/kong-config.sh` renders the
+  config with the public key. `KongRouteIT` (7 tests) runs it in containers in front of
+  account-service. Comparison with Spring Cloud Gateway: `docs/design/kong.md`. Build: 330 tests
+  (171 unit, 159 integration).
 
 ## Next
 
 - [ ] Add your own notes to `docs/retros/phase1.md`
-- [ ] Phase 2 (weeks 5 to 6): 15 stories on the board, #19 to #33, all Backlog. Core #19 to #30 =
-      49 points; #31 to #33 are stretch (10 points). Suggested order: #19 ADR 003 and design note,
-      #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
-      #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
 - [ ] Add your own notes to `docs/retros/phase2.md`
-- [ ] Enable GitHub Pages (source: GitHub Actions) and merge the #32 PR; check the published portal
-- [ ] Then #33 (Kong or WSO2), then Phase 3
+- [ ] Merge the #33 PR; then Phase 3 (simulated GhIPSS and MoMo rails)
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
-- [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` to `deploy/.env`
+- [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and
+      `DEMO_PARTNER_CLIENT_SECRET` to `deploy/.env`
 - [ ] Before deploying onboarding-service anywhere, set `ONBOARDING_DOCUMENTS_DIR` to durable storage
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come

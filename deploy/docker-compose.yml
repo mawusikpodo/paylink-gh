@@ -1,6 +1,7 @@
 # Local infrastructure for PayLink GH.
 # Start:  docker compose -f deploy/docker-compose.yml up -d
 # Stop:   docker compose -f deploy/docker-compose.yml down        (add -v to wipe data)
+# Kong (#33, optional): deploy/scripts/kong-config.sh, then add --profile kong to the commands.
 # Ports bind to 127.0.0.1 only, so nothing is exposed to your network.
 name: paylink
 
@@ -72,6 +73,37 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
     ports:
       - "127.0.0.1:${KAFKA_UI_PORT:-8090}:8080"
+
+  # Kong Gateway in front of one route, the partner name enquiry (#33). Its config comes from
+  # deploy/scripts/kong-config.sh; account-service runs on the host (port 8081).
+  kong:
+    image: kong:3.9.5
+    profiles: [kong]
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_ADMIN_LISTEN: "off"
+      # Latency headers yes, Server and Via (Kong's version) no.
+      KONG_HEADERS: latency_tokens
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./kong/kong.yml:/kong/kong.yml:ro
+    ports:
+      - "127.0.0.1:${KONG_PORT:-8800}:8000"
+      - "127.0.0.1:${KONG_STATUS_PORT:-8801}:8100"
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
   postgres-data:

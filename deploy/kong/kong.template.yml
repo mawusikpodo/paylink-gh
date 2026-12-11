@@ -1,0 +1,73 @@
+# Kong Gateway (open source, DB-less) in front of ONE PayLink route: the partner name enquiry (#33).
+# deploy/scripts/kong-config.sh renders this into deploy/kong/kong.yml (git-ignored), filling in
+# auth-service's public key and the other placeholders. Design note: docs/design/kong.md.
+_format_version: "3.0"
+
+services:
+  - name: account-service
+    url: __UPSTREAM__
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: partner-holder-lookup
+        # The gateway's path, /api/v1/accounts/{id}/holder; only a UUID matches.
+        paths: ["~/api/v1/accounts/(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/holder$"]
+        methods: [GET]
+        strip_path: false
+        plugins:
+          # account-service serves /accounts/{id}/holder: drop the /api/v1 prefix.
+          - name: request-transformer
+            config:
+              replace:
+                uri: "/accounts/$(uri_captures.id)/holder"
+          # The signature (RS256) and expiry of auth-service's token. The token's sub (the
+          # partner's client id) picks the consumer: a token from anyone who is not a consumer
+          # below, a customer for instance, is refused here. account-service still checks the
+          # accounts.lookup scope; this plugin cannot.
+          - name: jwt
+            config:
+              key_claim_name: sub
+              claims_to_verify: [exp]
+              header_names: [authorization]
+              uri_param_names: []
+              cookie_names: []
+          # Requests a minute for each partner without a quota of its own. Counters live in
+          # Redis; if Redis is down Kong lets requests through (fault_tolerant).
+          - name: rate-limiting
+            config:
+              minute: __DEFAULT_PER_MINUTE__
+              limit_by: consumer
+              policy: redis
+              fault_tolerant: true
+              redis:
+                host: __REDIS_HOST__
+                port: __REDIS_PORT__
+
+plugins:
+  # Same header as the Spring gateway: a valid one from the client is kept, otherwise a new one.
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-Id
+      generator: uuid
+      echo_downstream: true
+
+consumers:
+  - username: demo-partner
+    jwt_secrets:
+      - key: demo-partner
+        algorithm: RS256
+        rsa_public_key: |
+__PUBLIC_KEY__
+    plugins:
+      # demo-partner's own quota, as paylink.gateway.partners.quotas.demo-partner.
+      - name: rate-limiting
+        config:
+          minute: __DEMO_PARTNER_PER_MINUTE__
+          limit_by: consumer
+          policy: redis
+          fault_tolerant: true
+          redis:
+            host: __REDIS_HOST__
+            port: __REDIS_PORT__
