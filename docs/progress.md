@@ -6,10 +6,9 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 core is built (auth server, API gateway, correlation IDs, onboarding). #19 to #27, #29 and
-#30 merged (PRs #34 to #43); the Phase 2 gate is ticked in the plan. #28 (KYC and approval), the
-last core story, is in review on branch `feat/28-onboarding-kyc`. Then the Phase 2 retro;
-stretch stories #31 to #33 are optional.
+Phase 2 core is done: #19 to #30 merged (PRs #34 to #44), and the gate and every Phase 2 task are
+ticked in the plan. The retro is drafted in `docs/retros/phase2.md`. Still to decide: stretch
+stories #31 to #33, or Phase 3.
 
 ## Done
 
@@ -146,10 +145,11 @@ stretch stories #31 to #33 are optional.
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #28 PR, then tick "Build the onboarding flow end to end" in the plan
-- [ ] Phase 2 retro in `docs/retros/phase2.md`; decide whether to take any stretch story (#31
-      partner quotas, #32 developer portal, #33 Kong or WSO2) or start Phase 3
+- [ ] Add your own notes to `docs/retros/phase2.md`
+- [ ] Decide: a stretch story (#31 partner quotas, #32 developer portal, #33 Kong or WSO2) or
+      start Phase 3
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` to `deploy/.env`
+- [ ] Before deploying onboarding-service anywhere, set `ONBOARDING_DOCUMENTS_DIR` to durable storage
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
