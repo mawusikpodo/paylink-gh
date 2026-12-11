@@ -1,6 +1,6 @@
 package gh.paylink.simulator.momo.payment;
 
-import gh.paylink.simulator.momo.faults.FaultInjector;
+import gh.paylink.simulator.faults.FaultInjector;
 import java.time.Clock;
 import java.time.Instant;
 import org.slf4j.Logger;

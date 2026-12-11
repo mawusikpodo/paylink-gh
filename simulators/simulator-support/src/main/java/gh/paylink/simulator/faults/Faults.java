@@ -1,4 +1,4 @@
-package gh.paylink.simulator.momo.faults;
+package gh.paylink.simulator.faults;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -10,8 +10,8 @@ import java.util.Objects;
  * @param timeoutRate           API calls recorded, then held for the timeout delay before answering
  * @param latencyRate           API calls delayed by {@code latency} before they are handled
  * @param latency               the added delay
- * @param rejectionRate         transactions that settle as FAILED (payee or payer refused)
- * @param duplicateCallbackRate settled results whose callback is sent twice
+ * @param rejectionRate         transactions that settle as failed (payee, payer or bank refused)
+ * @param duplicateCallbackRate settled results whose callback is sent twice (rails with callbacks only)
  */
 public record Faults(double failureRate, double timeoutRate, double latencyRate, Duration latency,
                      double rejectionRate, double duplicateCallbackRate) {

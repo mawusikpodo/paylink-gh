@@ -1,0 +1,50 @@
+# ghipss-simulator (#51): an interbank rail PayLink does not control, for tests and load runs.
+# Design: docs/design/phase3-rails.md. It sends no callbacks: clients ask for a transfer's status.
+server:
+  port: ${SERVER_PORT:8086}
+  # Localhost in development; containers set SERVER_ADDRESS=0.0.0.0.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: ghipss-simulator
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ghipss_db}
+    username: ${DB_USER:paylink}
+    # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
+    password: ${DB_PASSWORD:paylink-dev}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Callers bring a Client Credentials token from PayLink's auth-service with the scope ghipss.
+          jwk-set-uri: ${PAYLINK_AUTH_JWKS_URI:http://localhost:9000/oauth2/jwks}
+          issuer-uri: ${PAYLINK_AUTH_ISSUER:http://localhost:9000}
+
+paylink:
+  ghipss:
+    # How long a transfer stays PROCESSING, and how often the settlement job runs.
+    settlement-delay: ${GHIPSS_SETTLEMENT_DELAY:3s}
+    poll-interval: 250ms
+    # How long a request hangs when the timeout fault hits it.
+    timeout-delay: 10s
+
+management:
+  # Fault settings and health live on their own port, on localhost: callers of the API cannot reach them.
+  server:
+    port: ${MANAGEMENT_PORT:8186}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      base-path: /admin
+      exposure:
+        include: health,info,faults
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

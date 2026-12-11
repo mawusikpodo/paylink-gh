@@ -22,7 +22,9 @@
         <module>libs/common</module>
         <module>services/auth-service</module>
         <!-- Before transfer-service: its integration tests run the simulators' jars. -->
+        <module>simulators/simulator-support</module>
         <module>simulators/momo-simulator</module>
+        <module>simulators/ghipss-simulator</module>
         <module>services/account-service</module>
         <!-- After auth-service and account-service: its integration tests run both jars. -->
         <module>services/transfer-service</module>
@@ -32,7 +34,6 @@
         <module>services/api-gateway</module>
         <!-- Added phase by phase:
         <module>services/notification-service</module>
-        <module>simulators/ghipss-simulator</module>
         -->
     </modules>
 
@@ -67,6 +68,11 @@
             <dependency>
                 <groupId>gh.paylink</groupId>
                 <artifactId>paylink-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>gh.paylink</groupId>
+                <artifactId>simulator-support</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

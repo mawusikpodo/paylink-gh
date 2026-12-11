@@ -2,8 +2,8 @@ package gh.paylink.simulator.momo;
 
 import com.jayway.jsonpath.JsonPath;
 import gh.paylink.common.security.TestTokens;
-import gh.paylink.simulator.momo.faults.FaultInjector;
-import gh.paylink.simulator.momo.faults.Faults;
+import gh.paylink.simulator.faults.FaultInjector;
+import gh.paylink.simulator.faults.Faults;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;

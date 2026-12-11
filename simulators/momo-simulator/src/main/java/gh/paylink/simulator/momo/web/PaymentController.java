@@ -1,9 +1,7 @@
 package gh.paylink.simulator.momo.web;
 
-import gh.paylink.common.ErrorCode;
-import gh.paylink.common.PayLinkException;
 import gh.paylink.simulator.momo.config.MomoProperties;
-import gh.paylink.simulator.momo.faults.FaultInjector;
+import gh.paylink.simulator.faults.FaultInjector;
 import gh.paylink.simulator.momo.payment.Kind;
 import gh.paylink.simulator.momo.payment.PaymentService;
 import gh.paylink.simulator.momo.payment.PaymentService.Accepted;
@@ -15,7 +13,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.security.Principal;
-import java.time.Duration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -75,29 +72,12 @@ public class PaymentController {
     }
 
     private ResponseEntity<TransactionResponse> accept(Kind kind, PaymentRequest request, Principal caller, String path) {
-        pause(faults.nextLatency());
-        FaultInjector.Outcome outcome = faults.nextCall();
-        if (outcome == FaultInjector.Outcome.FAIL) {
-            throw new PayLinkException(ErrorCode.SERVICE_UNAVAILABLE, "Simulated outage: nothing was recorded; try again");
-        }
+        FaultInjector.Outcome outcome = faults.beforeCall();
         Accepted accepted = payments.accept(caller.getName(), kind, request.reference(), request.msisdn(),
                 request.amount(), request.currency(), request.note());
-        if (outcome == FaultInjector.Outcome.TIME_OUT) {
-            pause(properties.timeoutDelay());
-        }
+        faults.afterRecording(outcome, properties.timeoutDelay());
         return ResponseEntity.status(accepted.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .location(URI.create(path + request.reference()))
                 .body(TransactionResponse.of(accepted.transaction()));
-    }
-
-    private static void pause(Duration delay) {
-        if (delay.isZero()) {
-            return;
-        }
-        try {
-            Thread.sleep(delay);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 }
