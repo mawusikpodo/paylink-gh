@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19, #24, #20, #21, #22
-and #23 merged (PRs #34 to #38). #25 (api-gateway) is in review on branch `feat/25-api-gateway`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #25 merged
+(PRs #34 to #39). #26 (rate limiting) is in review on branch `feat/26-rate-limiting`.
 
 ## Done
 
@@ -96,7 +96,14 @@ and #23 merged (PRs #34 to #38). #25 (api-gateway) is in review on branch `feat/
   builder. The design note had claimed it already did. `GatewayIT` runs auth-service,
   account-service and transfer-service jars behind the gateway: a transfer end to end, 401s,
   `/internal/**` and `..` paths refused, CORS, the ID in both services' logs, 503. Build: 247 tests
-  (145 unit, 102 integration)
+  (145 unit, 102 integration). PR #39 merged
+- 2026-12-11: #26: transfer requests limited to 10 a minute per customer at the gateway: a Bucket4j
+  token bucket per `sub` in Redis (refill one every 6 s, keys expire), `POST /api/v1/transfers` only.
+  The 11th gets 429 `RATE_LIMITED` with `Retry-After`; responses carry `X-RateLimit-Remaining`.
+  Fails open when Redis is down (500 ms budget), a decision recorded in the design note.
+  `ProblemWriter` in `libs/common` writes problem responses from filters. `RateLimitIT` (Redis in
+  Testcontainers) proves the limit, the refill, per-customer buckets, reads not counted and key
+  expiry; `RedisDownIT` proves fail-open. Build: 253 tests (145 unit, 108 integration)
 
 ## Next
 
@@ -106,7 +113,7 @@ and #23 merged (PRs #34 to #38). #25 (api-gateway) is in review on branch `feat/
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #25 PR, then #26 (rate limiting: Bucket4j in Redis, 10 transfers a minute per `sub`)
+- [ ] Merge the #26 PR, then #29 (API versioning)
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
@@ -134,6 +141,8 @@ and #23 merged (PRs #34 to #38). #25 (api-gateway) is in review on branch `feat/
   add it before the first real rotation (Phase 5 at the latest).
 - Decided 2026-12-11 (#25): gateway flavour is Server WebMVC. MDC works as in the services, and
   its Bucket4j filter can keep buckets in Redis for #26.
+- Decided 2026-12-11 (#26): the rate limit fails open when Redis is down. Flip it if a bank
+  reviewer prefers fail-closed.
 - Open: settling `PENDING` transfers after a timeout (retry the idempotent posting, then
   `COMPLETED` or `FAILED`) is Phase 3 work. Until then they stay `PENDING`.
 
