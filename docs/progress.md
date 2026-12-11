@@ -39,6 +39,8 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
   landing later. 56 new tests; the whole build is 102. Spec in `docs/api/transfer-service.yaml`
 - 2026-12-11: PR #16 (transfer-service) merged, CI green. Phase 1 tasks and gate ticked in the plan;
   retro in `docs/retros/phase1.md`
+- 2026-12-11: PR #18 merged; stories #2 to #13 closed and moved to Done by the board's workflow.
+  Phase 2 stories #19 to #33 created on the board (Phase 2, estimates, Backlog)
 - 2026-12-11: Phase 1 stories checked against their acceptance criteria. Gaps closed: controller
   slice test (`AccountControllerTest`) and JPA repository test on Postgres (`RepositoryIT`) for #4,
   parallel-transfer result in `docs/metrics.md` for #11. `@WebMvcTest` slices now load the shared
@@ -48,11 +50,11 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
 ## Next
 
 - [ ] Add your own notes to `docs/retros/phase1.md`
-- [ ] Merge the gap-closing PR; it closes stories #2 to #13
-- [ ] Write the Phase 2 stories with estimates on the PayLink GH board (project #2), Phase field = 2
-- [ ] Phase 2 design note in `docs/design/`, then auth-service
-- [ ] Create the GitHub Projects board (Backlog, Sprint, In progress, Review, Done)
-- [ ] Write the Phase 1 stories on the board with estimates
+- [ ] Phase 2 (weeks 5 to 6): 15 stories on the board, #19 to #33, all Backlog. Core #19 to #30 =
+      49 points; #31 to #33 are stretch (10 points). Suggested order: #19 ADR 003 and design note,
+      #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
+      #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
+- [ ] Every PR names its stories with `Closes #…` (retro action)
 
 ## Open decisions
 
@@ -60,6 +62,8 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
   container (eclipse-temurin:21-jre) on a Testcontainers network with Postgres. WireMock and contract
   tests come in Phase 4. Cost: about 20 s per run to boot account-service; the first run also pulls
   the JRE image.
+- Open: Phase 2 core is 49 points for two weeks, against Phase 1's plan of 39 points in three. If
+  it runs long, move onboarding (#27, #28; 13 points) to a later sprint.
 - Open: settling `PENDING` transfers after a timeout (retry the idempotent posting, then
   `COMPLETED` or `FAILED`) is Phase 3 work. Until then they stay `PENDING`.
 
