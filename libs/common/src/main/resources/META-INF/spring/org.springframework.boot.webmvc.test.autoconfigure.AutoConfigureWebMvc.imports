@@ -1,2 +1,3 @@
-# Lets @WebMvcTest slices in every service use the shared RFC 7807 error handling.
+# Lets @WebMvcTest slices in every service use the shared RFC 7807 error handling and correlation IDs.
 gh.paylink.common.web.PayLinkWebAutoConfiguration
+gh.paylink.common.correlation.CorrelationIdAutoConfiguration

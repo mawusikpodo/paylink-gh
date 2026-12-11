@@ -19,11 +19,12 @@ public class AccountClient {
 
     private final RestClient rest;
 
-    public AccountClient(AccountServiceProperties properties) {
+    /** Takes Boot's builder, so shared customizers apply (the correlation-ID interceptor). */
+    public AccountClient(AccountServiceProperties properties, RestClient.Builder builder) {
         HttpClient http = HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(properties.readTimeout());
-        this.rest = RestClient.builder()
+        this.rest = builder
                 .baseUrl(properties.url().toString())
                 .requestFactory(factory)
                 .build();

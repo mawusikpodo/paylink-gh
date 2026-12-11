@@ -27,3 +27,9 @@ paylink:
     url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
     connect-timeout: 2s
     read-timeout: 5s
+
+logging:
+  structured:
+    format:
+      # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
+      console: ${LOG_FORMAT:logstash}
