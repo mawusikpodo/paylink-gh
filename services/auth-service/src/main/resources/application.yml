@@ -1,0 +1,46 @@
+server:
+  port: ${SERVER_PORT:9000}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: auth-service
+  config:
+    # Local secrets (client secrets) written by deploy/scripts/dev-secrets.sh; ignored by git.
+    import: optional:file:../../deploy/.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:auth_db}
+    username: ${DB_USER:paylink}
+    # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
+    password: ${DB_PASSWORD:paylink-dev}
+  security:
+    oauth2:
+      authorizationserver:
+        # Every token's "iss". Browsers and services must reach auth-service at this URL.
+        issuer: ${PAYLINK_AUTH_ISSUER:http://localhost:9000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+paylink:
+  auth:
+    # RSA private key (PKCS#8 PEM). Locally created by deploy/scripts/dev-secrets.sh.
+    signing-key: ${PAYLINK_AUTH_SIGNING_KEY:../../deploy/secrets/auth-signing-key.pem}
+    access-token-ttl: 15m
+    # Services that get tokens with the Client Credentials grant. Secrets only from the environment.
+    clients:
+      transfer-service:
+        secret: ${TRANSFER_SERVICE_CLIENT_SECRET:}
+        scopes: [internal.postings]
+      onboarding-service:
+        secret: ${ONBOARDING_SERVICE_CLIENT_SECRET:}
+        scopes: [users.write, accounts.write]
+
+logging:
+  structured:
+    format:
+      # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
+      console: ${LOG_FORMAT:logstash}

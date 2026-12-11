@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 merged (PR #34).
-#24 (correlation ID and JSON logs) is in review on branch `feat/24-correlation-id`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 and #24 merged
+(PRs #34, #35). #20 (auth-service scaffold) is in review on branch `feat/20-auth-service`.
 
 ## Done
 
@@ -55,7 +55,15 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
   the response; a `RestClientCustomizer` passes it on outgoing calls. transfer-service now builds its
   client from Boot's `RestClient.Builder`. Both services log JSON (Boot's built-in Logstash format, not
   logstash-logback-encoder). `CorrelationIdIT` proves one ID reaches account-service's logs.
-  Runbook `docs/runbooks/logs.md`. Build: 143 tests (102 unit, 41 integration)
+  Runbook `docs/runbooks/logs.md`. Build: 143 tests (102 unit, 41 integration). PR #35 merged
+- 2026-12-11: #20: `services/auth-service` (port 9000, `auth_db`): Spring Authorization Server
+  (Spring Security 7.2) with clients, authorizations and consents in Postgres (Flyway V1, the
+  framework's schema with `text`/`timestamptz`). Service clients `transfer-service` and
+  `onboarding-service` come from config and are upserted at startup with BCrypt secrets (at least 32
+  characters, from the environment; startup fails without them). Client Credentials only, HTTP Basic,
+  RS256 JWTs for 15 minutes. Signing key from a PKCS#8 PEM (`PAYLINK_AUTH_SIGNING_KEY`); `kid` = RFC
+  7638 thumbprint. `deploy/scripts/dev-secrets.sh` creates the key and secrets in ignored files. Token,
+  JWKS and discovery checked with curl. Build: 166 tests (117 unit, 49 integration)
 
 ## Next
 
@@ -64,7 +72,8 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
       49 points; #31 to #33 are stretch (10 points). Suggested order: #19 ADR 003 and design note,
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
-- [ ] Merge the #24 PR, then #20 (auth-service scaffold)
+- [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
+- [ ] Merge the #20 PR, then #21 (users, roles, login page, `paylink-web` PKCE client)
 - [ ] Every PR names its stories with `Closes #…` (retro action)
 
 ## Open decisions
@@ -78,6 +87,11 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
 - Decided 2026-12-11 (ADR 003): transfer-service checks wallet ownership by relaying the customer's
   token to `GET /accounts/{id}`, and posts with its own service token. Versioning lives at the
   gateway (`/api/v1` stripped); services keep unversioned paths.
+- Open: auth-service has no springdoc spec. Its endpoints are the standard OAuth 2.0 / OIDC ones,
+  described by `/.well-known/openid-configuration`. The first controller (`POST /internal/users`, #21)
+  brings springdoc and `docs/api/auth-service.yaml`.
+- Open: the JWKS holds one key. The rotation in ADR 003 needs a second, verify-only key in the set;
+  add it before the first real rotation (Phase 5 at the latest).
 - Open: gateway flavour. Server WebMVC is preferred (MDC works as in the services); #25 switches to
   the reactive flavour if its Redis rate limiter does not fit.
 - Open: settling `PENDING` transfers after a timeout (retry the idempotent posting, then

@@ -1,0 +1,26 @@
+package gh.paylink.auth;
+
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/** auth-service on a random port against real Postgres, with a throwaway signing key and secrets. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "server.address=127.0.0.1",
+        "spring.config.import=",
+        "spring.security.oauth2.authorizationserver.issuer=" + IntegrationTest.ISSUER,
+        "paylink.auth.clients.transfer-service.secret=" + IntegrationTest.TRANSFER_SECRET,
+        "paylink.auth.clients.onboarding-service.secret=" + IntegrationTest.ONBOARDING_SECRET})
+@Import(TestcontainersConfiguration.class)
+public abstract class IntegrationTest {
+
+    protected static final String ISSUER = "http://auth.paylink.test";
+    protected static final String TRANSFER_SECRET = "transfer-service-test-secret-0123456789";
+    protected static final String ONBOARDING_SECRET = "onboarding-service-test-secret-0123456789";
+
+    @DynamicPropertySource
+    static void signingKey(DynamicPropertyRegistry registry) {
+        registry.add("paylink.auth.signing-key", () -> TestKeys.rsaPemFile().toString());
+    }
+}
