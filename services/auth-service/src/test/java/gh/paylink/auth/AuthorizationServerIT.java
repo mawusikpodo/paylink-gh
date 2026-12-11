@@ -66,15 +66,17 @@ class AuthorizationServerIT extends IntegrationTest {
         assertThat(jwt.getHeaders()).containsEntry("alg", "RS256").containsKey("kid");
     }
 
-    /** #50: transfer-service asks for a token for the MoMo rail separately; it carries only that scope. */
+    /** #50, #51: transfer-service asks for a token per rail; each carries only that rail's scope. */
     @Test
-    void transferServiceGetsATokenForTheMomoRail() {
-        ResponseEntity<Map<String, Object>> response = token("transfer-service", TRANSFER_SECRET, "momo");
+    void transferServiceGetsATokenForEachRail() {
+        for (String rail : new String[] {"momo", "ghipss"}) {
+            ResponseEntity<Map<String, Object>> response = token("transfer-service", TRANSFER_SECRET, rail);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
-        Jwt jwt = verifiedWithPublishedKeys((String) response.getBody().get("access_token"));
-        assertThat(jwt.getClaimAsStringList("scope")).containsExactly("momo");
-        assertThat(token("onboarding-service", ONBOARDING_SECRET, "momo").getStatusCode().value()).isEqualTo(400);
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            Jwt jwt = verifiedWithPublishedKeys((String) response.getBody().get("access_token"));
+            assertThat(jwt.getClaimAsStringList("scope")).containsExactly(rail);
+            assertThat(token("onboarding-service", ONBOARDING_SECRET, rail).getStatusCode().value()).isEqualTo(400);
+        }
     }
 
     /** #31: a partner's token says it is a partner, and carries only the partner scope. */

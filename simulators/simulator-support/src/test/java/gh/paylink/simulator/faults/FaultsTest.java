@@ -1,4 +1,4 @@
-package gh.paylink.simulator.momo.faults;
+package gh.paylink.simulator.faults;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;

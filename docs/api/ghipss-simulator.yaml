@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: PayLink ghipss-simulator
+  description: "A simulated interbank rail for tests, not part of PayLink's API. Name\
+    \ enquiry answers for a few made-up banks. Transfers are accepted (202) and settle\
+    \ later; clients ask for the status, as no callback is sent. A client's reference\
+    \ is acted on once. Calls need a Client Credentials token with the scope `ghipss`.\
+    \ Faults are set on the management port at `/admin/faults`."
+  version: v1
+security:
+- bearerToken: []
+tags:
+- name: Interbank
+  description: Name enquiry and transfers to accounts at other banks
+paths:
+  /transfers:
+    post:
+      tags:
+      - Interbank
+      summary: Send money to a bank account
+      operationId: send
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferRequest"
+        required: true
+      responses:
+        "202":
+          description: Accepted; ask for its status until it is SETTLED or REJECTED
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+        "200":
+          description: "The reference was used before with the same details: that\
+            \ transfer"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+        "404":
+          description: "No such account: refused, nothing recorded"
+          content:
+            application/problem+json: {}
+        "409":
+          description: "The account is closed: refused, nothing recorded"
+          content:
+            application/problem+json: {}
+        "422":
+          description: The reference was used before with different details
+          content:
+            application/problem+json: {}
+        "503":
+          description: Simulated outage; nothing was recorded
+          content:
+            application/problem+json: {}
+  /transfers/{reference}:
+    get:
+      tags:
+      - Interbank
+      summary: "A transfer's status, by the client's reference"
+      operationId: transfer
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+  /accounts/{bankCode}/{accountNumber}:
+    get:
+      tags:
+      - Interbank
+      summary: "Name enquiry: who holds an account, and whether it is open"
+      operationId: nameEnquiry
+      parameters:
+      - name: bankCode
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "[0-9]{6}"
+      - name: accountNumber
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "[0-9]{10,16}"
+      responses:
+        "200":
+          description: The account; status ACTIVE or CLOSED
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "404":
+          description: No such account at that bank
+          content:
+            application/problem+json: {}
+components:
+  schemas:
+    TransferRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: 5d2f8c1e-0b7a-4c4e-9a51-2c0e8d4b7f10
+          pattern: "[A-Za-z0-9-]{1,64}"
+        bankCode:
+          type: string
+          example: "300302"
+          pattern: "[0-9]{6}"
+        accountNumber:
+          type: string
+          example: "2020000000014"
+          pattern: "[0-9]{10,16}"
+        amount:
+          type: number
+          example: 150.0
+          minimum: 0.01
+        currency:
+          type: string
+          example: GHS
+          pattern: GHS
+        narration:
+          type: string
+          example: School fees
+          maxLength: 100
+          minLength: 0
+      required:
+      - accountNumber
+      - amount
+      - bankCode
+      - currency
+      - reference
+    TransferResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        bankCode:
+          type: string
+        accountNumber:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+        narration:
+          type: string
+        status:
+          type: string
+          enum:
+          - PROCESSING
+          - SETTLED
+          - REJECTED
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        settledAt:
+          type: string
+          format: date-time
+    AccountResponse:
+      type: object
+      properties:
+        bankCode:
+          type: string
+        bankName:
+          type: string
+        accountNumber:
+          type: string
+        accountName:
+          type: string
+        status:
+          type: string
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

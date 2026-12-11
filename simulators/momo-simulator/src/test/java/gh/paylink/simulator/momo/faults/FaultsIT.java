@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
 
 import gh.paylink.simulator.momo.CallbackReceiver.Received;
+import gh.paylink.simulator.faults.Faults;
 import gh.paylink.simulator.momo.IntegrationTest;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;

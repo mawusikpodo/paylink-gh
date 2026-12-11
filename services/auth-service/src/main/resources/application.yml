@@ -36,8 +36,9 @@ paylink:
     clients:
       transfer-service:
         secret: ${TRANSFER_SERVICE_CLIENT_SECRET:}
-        # momo (#50): calls to momo-simulator, which trusts these tokens in place of an operator's own.
-        scopes: [internal.postings, momo]
+        # momo and ghipss (#50, #51): calls to the rail simulators, which trust these tokens in place of
+        # the rails' own credentials.
+        scopes: [internal.postings, momo, ghipss]
       onboarding-service:
         secret: ${ONBOARDING_SERVICE_CLIENT_SECRET:}
         scopes: [users.write, accounts.write]
