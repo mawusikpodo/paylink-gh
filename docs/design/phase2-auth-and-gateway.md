@@ -141,6 +141,21 @@ Decided while building #22 and #23:
   with `Retry-After` (#26).
 - CORS: only the web app origin (`PAYLINK_WEB_ORIGIN`, `http://localhost:5173` locally).
 
+Decided while building #25:
+
+- Server WebMVC stays. It ships `Bucket4jFilterFunctions`, which can keep buckets in Redis, so #26
+  needs no reactive gateway.
+- Only `/api/v1/**` needs a token. Every other path is let through to routing, where nothing
+  matches, so `/internal/**` is 404 rather than 401. Spring Security's firewall rejects `..` and
+  encoded slashes (400) before routing, so a path cannot climb out of `/api/v1/accounts/`.
+- Routes are config (`application.yml`), with `StripPrefix=2`. `Location` headers get `/api/v1`
+  put back, so a client can follow them. The service's `X-Correlation-Id` is dropped from the
+  response, because the gateway already set the same one.
+- A service that is down or too slow (2 s connect, 10 s read) is 503 `SERVICE_UNAVAILABLE`, not 500.
+  The read timeout is longer than transfer-service's 5 s, so transfer-service's own 503 reaches the
+  client.
+- The onboarding route exists already. #27 opens its sign-up and OTP paths to callers without a token.
+
 ## Correlation ID
 
 - Header `X-Correlation-Id`. The first service to see a request without one creates a UUID; in
@@ -149,7 +164,10 @@ Decided while building #22 and #23:
   else is replaced, so a caller cannot inject text into logs.
 - A servlet filter in `libs/common` puts it in MDC as `correlationId`, returns it on the response,
   and clears MDC when the request ends.
-- A `RestClient` interceptor copies it onto outgoing calls, including the token request at hop 6.
+- A `RestClient` interceptor puts it on outgoing calls. During a request it replaces any value
+  already there: the gateway's proxy copies the client's raw header, and only the checked ID may
+  travel. The token request at hop 6 goes through it too, because transfer-service builds its token
+  client from Boot's `RestClient.Builder` (Spring Security's default client would skip it).
 - Logs are JSON in Logstash format, written by Spring Boot's built-in structured logging (no extra
   library), with `correlationId` on every line of a request. Kafka headers follow in Phase 3.
   Reading them: [runbooks/logs.md](../runbooks/logs.md).

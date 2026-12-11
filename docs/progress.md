@@ -6,9 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19, #24, #20 and #21
-merged (PRs #34 to #37). #22 and #23 (resource servers) are in review together on branch
-`feat/22-23-resource-servers`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19, #24, #20, #21, #22
+and #23 merged (PRs #34 to #38). #25 (api-gateway) is in review on branch `feat/25-api-gateway`.
 
 ## Done
 
@@ -86,7 +85,18 @@ merged (PRs #34 to #37). #22 and #23 (resource servers) are in review together o
   recipient or `ADMIN` read a transfer, anyone else 404; postings carry its own Client Credentials
   token (cached, refetched before expiry); refused credentials fail the transfer since nothing was sent.
   ITs run real auth-service and account-service jars; the auth container signs with the test key.
-  Build: 236 tests (143 unit, 93 integration). Module order: common, auth, account, transfer
+  Build: 236 tests (143 unit, 93 integration). Module order: common, auth, account, transfer.
+  PR #38 merged
+- 2026-12-11: #25: `services/api-gateway` (port 8080), Spring Cloud Gateway Server WebMVC 5.1.
+  `/api/v1/{accounts,transfers,onboarding}/**` routed with the prefix stripped and put back on
+  `Location`. JWT checked at the gateway too; anything outside `/api/v1` is 404. CORS for the web
+  origin only. A service that is down gives 503. Correlation IDs: the request's checked ID now
+  replaces any copied header on outgoing calls, so a client's unsafe value never travels on.
+  transfer-service's token request now carries the ID too: its token client is built from Boot's
+  builder. The design note had claimed it already did. `GatewayIT` runs auth-service,
+  account-service and transfer-service jars behind the gateway: a transfer end to end, 401s,
+  `/internal/**` and `..` paths refused, CORS, the ID in both services' logs, 503. Build: 247 tests
+  (145 unit, 102 integration)
 
 ## Next
 
@@ -96,7 +106,7 @@ merged (PRs #34 to #37). #22 and #23 (resource servers) are in review together o
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #22/#23 PR, then #25 (api-gateway)
+- [ ] Merge the #25 PR, then #26 (rate limiting: Bucket4j in Redis, 10 transfers a minute per `sub`)
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
@@ -122,8 +132,8 @@ merged (PRs #34 to #37). #22 and #23 (resource servers) are in review together o
   `ADMIN` reads them.
 - Open: the JWKS holds one key. The rotation in ADR 003 needs a second, verify-only key in the set;
   add it before the first real rotation (Phase 5 at the latest).
-- Open: gateway flavour. Server WebMVC is preferred (MDC works as in the services); #25 switches to
-  the reactive flavour if its Redis rate limiter does not fit.
+- Decided 2026-12-11 (#25): gateway flavour is Server WebMVC. MDC works as in the services, and
+  its Bucket4j filter can keep buckets in Redis for #26.
 - Open: settling `PENDING` transfers after a timeout (retry the idempotent posting, then
   `COMPLETED` or `FAILED`) is Phase 3 work. Until then they stay `PENDING`.
 
