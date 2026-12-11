@@ -30,6 +30,8 @@ paylink:
     # RSA private key (PKCS#8 PEM). Locally created by deploy/scripts/dev-secrets.sh.
     signing-key: ${PAYLINK_AUTH_SIGNING_KEY:../../deploy/secrets/auth-signing-key.pem}
     access-token-ttl: 15m
+    # ADR 003: a login lasts at most 8 hours, however often the web app refreshes.
+    refresh-token-ttl: 8h
     # Services that get tokens with the Client Credentials grant. Secrets only from the environment.
     clients:
       transfer-service:
@@ -38,9 +40,21 @@ paylink:
       onboarding-service:
         secret: ${ONBOARDING_SERVICE_CLIENT_SECRET:}
         scopes: [users.write, accounts.write]
+    web-client:
+      client-id: paylink-web
+      redirect-uris: [ "${PAYLINK_WEB_ORIGIN:http://localhost:5173}/callback" ]
+      post-logout-redirect-uris: [ "${PAYLINK_WEB_ORIGIN:http://localhost:5173}/" ]
+      allowed-origin: ${PAYLINK_WEB_ORIGIN:http://localhost:5173}
+    admin:
+      username: ${PAYLINK_ADMIN_USERNAME:}
+      password: ${PAYLINK_ADMIN_PASSWORD:}
 
 logging:
   structured:
     format:
       # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
       console: ${LOG_FORMAT:logstash}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

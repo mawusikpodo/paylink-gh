@@ -22,6 +22,10 @@ class AuthPropertiesTest {
             .withPropertyValues(
                     "paylink.auth.signing-key=key.pem",
                     "paylink.auth.access-token-ttl=15m",
+                    "paylink.auth.refresh-token-ttl=8h",
+                    "paylink.auth.web-client.client-id=paylink-web",
+                    "paylink.auth.web-client.redirect-uris=http://localhost:5173/callback",
+                    "paylink.auth.web-client.allowed-origin=http://localhost:5173",
                     "paylink.auth.clients.transfer-service.scopes=internal.postings");
 
     @Test
@@ -44,6 +48,15 @@ class AuthPropertiesTest {
         runner.run(context -> assertThat(context).getFailure().rootCause()
                 .hasMessageContaining("clients[transfer-service].secret")
                 .hasMessageContaining("dev-secrets.sh"));
+    }
+
+    @Test
+    void refusesAWebClientWithoutRedirectUris() {
+        runner.withPropertyValues(
+                        "paylink.auth.clients.transfer-service.secret=" + "x".repeat(32),
+                        "paylink.auth.web-client.redirect-uris=")
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("webClient.redirectUris"));
     }
 
     @Test

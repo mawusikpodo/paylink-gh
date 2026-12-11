@@ -1,0 +1,71 @@
+openapi: 3.1.0
+info:
+  title: PayLink auth-service
+  description: PayLink's own API on the authorization server. The OAuth 2.0 and OpenID
+    Connect endpoints are standard and listed at /.well-known/openid-configuration.
+    Errors are RFC 7807 problem responses with a stable `code`.
+  version: v1
+tags:
+- name: Users (internal)
+  description: Called by onboarding-service; not exposed through the gateway
+paths:
+  /internal/users:
+    post:
+      tags:
+      - Users (internal)
+      summary: Create a customer login
+      description: Needs a service token with scope users.write. The phone number
+        becomes the username; a taken number returns 409 USER_ALREADY_EXISTS.
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+      security:
+      - serviceToken: []
+components:
+  schemas:
+    CreateUserRequest:
+      type: object
+      properties:
+        phoneNumber:
+          type: string
+          example: "+233241234567"
+          minLength: 1
+          pattern: "\\+233[0-9]{9}"
+        password:
+          type: string
+          format: password
+          description: 8 to 72 characters; stored only as a BCrypt hash
+          maxLength: 72
+          minLength: 8
+      required:
+      - password
+      - phoneNumber
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+  securitySchemes:
+    serviceToken:
+      type: http
+      description: Access token from the Client Credentials grant
+      scheme: bearer
+      bearerFormat: JWT
