@@ -20,9 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
-        "paylink.gateway.cors.allowed-origins=https://app.paylink.test",
-        // Nothing listens here: stands in for onboarding-service until #27.
-        "ONBOARDING_SERVICE_URL=http://127.0.0.1:9"})
+        "paylink.gateway.cors.allowed-origins=https://app.paylink.test"})
 class GatewayIT {
 
     private static final String WEB_ORIGIN = "https://app.paylink.test";
@@ -36,6 +34,7 @@ class GatewayIT {
     static void services(DynamicPropertyRegistry registry) {
         registry.add("ACCOUNT_SERVICE_URL", () -> Services.url(Services.ACCOUNT_SERVICE));
         registry.add("TRANSFER_SERVICE_URL", () -> Services.url(Services.TRANSFER_SERVICE));
+        registry.add("ONBOARDING_SERVICE_URL", () -> Services.url(Services.ONBOARDING_SERVICE));
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
                 () -> Services.url(Services.AUTH_SERVICE) + "/oauth2/jwks");
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> Services.ISSUER);
@@ -177,12 +176,26 @@ class GatewayIT {
         assertThat(refused.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
     }
 
+    /** #27: a new customer has no token yet, so sign-up and its code check are the gateway's only open API paths. */
     @Test
-    void aServiceThatIsDownIs503() throws Exception {
-        HttpResponse<String> response = send(get("/api/v1/onboarding/status", Services.TOKENS.customer(UUID.randomUUID())));
+    void aNewCustomerSignsUpWithoutATokenThroughTheGateway() throws Exception {
+        String phone = "+2332" + String.format("%08d", java.util.concurrent.ThreadLocalRandom.current().nextInt(100_000_000));
+        HttpResponse<String> started = send(anonymousPost("/api/v1/onboarding/signups",
+                "{\"fullName\": \"Ama Mensah\", \"phoneNumber\": \"" + phone + "\"}"));
+        assertThat(started.statusCode()).isEqualTo(202);
+        String signupId = started.body().replaceAll(".*\"signupId\":\"([^\"]+)\".*", "$1");
+        assertThat(started.headers().firstValue("Location")).hasValue("/api/v1/onboarding/signups/" + signupId);
 
-        assertThat(response.statusCode()).isEqualTo(503);
-        assertThat(response.body()).contains("\"code\":\"SERVICE_UNAVAILABLE\"");
+        HttpResponse<String> verified = send(anonymousPost("/api/v1/onboarding/signups/" + signupId + "/verify",
+                "{\"code\": \"" + Services.lastCodeFor(signupId) + "\", \"password\": \"correct-horse-battery\"}"));
+        assertThat(verified.statusCode()).isEqualTo(201);
+        assertThat(verified.body()).contains("\"status\":\"PHONE_VERIFIED\"");
+    }
+
+    @Test
+    void everyOtherOnboardingPathNeedsAToken() throws Exception {
+        assertThat(send(get("/api/v1/onboarding/signups/" + UUID.randomUUID(), null)).statusCode()).isEqualTo(401);
+        assertThat(send(anonymousPost("/api/v1/onboarding/kyc", "{}")).statusCode()).isEqualTo(401);
     }
 
     private HttpRequest preflight(String origin) {
@@ -205,6 +218,13 @@ class GatewayIT {
     private HttpRequest post(String path, String token, String json) {
         return HttpRequest.newBuilder(uri(path))
                 .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+    }
+
+    private HttpRequest anonymousPost(String path, String json) {
+        return HttpRequest.newBuilder(uri(path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();

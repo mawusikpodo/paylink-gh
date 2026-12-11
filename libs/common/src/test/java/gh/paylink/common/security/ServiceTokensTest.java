@@ -1,4 +1,4 @@
-package gh.paylink.transfer.client;
+package gh.paylink.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -17,19 +17,19 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-class ServiceTokenConfigTest {
+class ServiceTokensTest {
 
     @AfterEach
     void clearMdc() {
         MDC.clear();
     }
 
-    /** Hop 6 in the design note: the token request carries the request's correlation ID too. */
+    /** Hop 6 in the Phase 2 design note: the token request carries the request's correlation ID too. */
     @Test
     void tokenRequestCarriesTheCorrelationId() {
         RestClient.Builder builder = RestClient.builder().requestInterceptor(new CorrelationIdInterceptor());
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        var client = ServiceTokenConfig.tokenClient(builder);
+        var client = ServiceTokens.tokenClient(builder);
         server.expect(requestTo("http://auth.test/oauth2/token"))
                 .andExpect(header(CorrelationId.HEADER, "req-42"))
                 .andRespond(withSuccess("""
@@ -38,7 +38,7 @@ class ServiceTokenConfigTest {
         MDC.put(CorrelationId.MDC_KEY, "req-42");
 
         var response = client.getTokenResponse(new OAuth2ClientCredentialsGrantRequest(ClientRegistration
-                .withRegistrationId(ServiceTokenConfig.REGISTRATION)
+                .withRegistrationId("account-service")
                 .clientId("transfer-service")
                 .clientSecret("secret")
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)

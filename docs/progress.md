@@ -6,9 +6,9 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #26 and #29
-merged (PRs #34 to #41). #30 (the Phase 2 gate) is in review on branch `feat/30-phase2-gate`;
-onboarding (#27, #28) is next.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #26, #29 and
+#30 merged (PRs #34 to #42); the Phase 2 gate is ticked in the plan. #27 (sign-up and OTP) is in
+review on branch `feat/27-onboarding-signup`; #28 (KYC and approval) is next.
 
 ## Done
 
@@ -120,6 +120,15 @@ onboarding (#27, #28) is next.
   on-call can query (runbook updated). Row added to `docs/metrics.md`. Build: 262 tests (148 unit,
   114 integration)
 
+- 2026-12-11: #27, sign-up and OTP: new `onboarding-service` (port 8083, `onboarding_db`). Sign-up
+  sends a 6-digit code (console only for now), stored as an HMAC-SHA256 keyed with
+  `ONBOARDING_OTP_KEY` and bound to the sign-up id. Codes are valid 5 minutes, and the 5th wrong
+  code locks the sign-up (a row lock keeps parallel guesses to 5). A number gets one code a minute
+  and 5 a day. The right code creates the login in auth-service with the service's own
+  `users.write` token. The gateway opens only these two paths without a token. Client Credentials
+  setup moved to `libs/common` (`ServiceTokens`). Design note: `docs/design/onboarding.md`.
+  Build: 289 tests (158 unit, 131 integration)
+
 ## Next
 
 - [ ] Add your own notes to `docs/retros/phase1.md`
@@ -128,7 +137,8 @@ onboarding (#27, #28) is next.
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #30 PR, then tick the Phase 2 gate in the plan; then onboarding #27 and #28
+- [ ] Merge the #27 PR; then #28 (KYC and admin approval), the last core Phase 2 story
+- [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` to `deploy/.env`
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login

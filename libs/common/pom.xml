@@ -33,6 +33,12 @@
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- Optional: Client Credentials tokens for service-to-service calls (ServiceTokens). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+            <optional>true</optional>
+        </dependency>
         <!-- Optional: the correlation-ID interceptor is added to RestClient builders when present. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

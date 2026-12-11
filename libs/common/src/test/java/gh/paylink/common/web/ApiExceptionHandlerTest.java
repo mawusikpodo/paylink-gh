@@ -35,6 +35,16 @@ class ApiExceptionHandlerTest {
     }
 
     @Test
+    void extraPropertiesAndRetryAfterReachTheClient() {
+        assertThat(mvc.get().uri("/slow-down"))
+                .hasStatus(429)
+                .hasHeader("Retry-After", "2")
+                .bodyJson()
+                .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("RATE_LIMITED"))
+                .hasPathSatisfying("$.attemptsLeft", v -> v.assertThat().asNumber().isEqualTo(3));
+    }
+
+    @Test
     void invalidBodiesListEveryFieldError() {
         assertThat(mvc.post().uri("/things").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"\",\"amount\":-1}"))
@@ -74,6 +84,13 @@ class ApiExceptionHandlerTest {
 
     @RestController
     static class TestController {
+
+        @GetMapping("/slow-down")
+        void slowDown() {
+            throw new PayLinkException(ErrorCode.RATE_LIMITED, "Wait a moment")
+                    .withProperty("attemptsLeft", 3)
+                    .retryAfter(java.time.Duration.ofMillis(1500));
+        }
 
         @GetMapping("/broke")
         String broke() {

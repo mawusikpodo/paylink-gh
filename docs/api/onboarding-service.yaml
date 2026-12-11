@@ -1,0 +1,137 @@
+openapi: 3.1.0
+info:
+  title: PayLink onboarding-service
+  description: "Sign-up with a one-time code, then KYC and approval. Sign-up and its\
+    \ code check are open; other calls need a bearer JWT from auth-service. Errors\
+    \ are RFC 7807 problem responses with a stable `code`."
+  version: v1
+security:
+- bearerToken: []
+tags:
+- name: Sign-up
+  description: "Open to callers without a token: the customer has no login yet"
+paths:
+  /onboarding/signups:
+    post:
+      tags:
+      - Sign-up
+      summary: Start a sign-up and send a 6-digit code to the phone
+      description: The code is valid for 5 minutes. A number gets at most one code
+        a minute and 5 a day (429 RATE_LIMITED with Retry-After). The answer does
+        not say whether the number already has a login.
+      operationId: start
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartSignupRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SignupStarted"
+      security: []
+  /onboarding/signups/{id}/verify:
+    post:
+      tags:
+      - Sign-up
+      summary: Check the code and create the login
+      description: "Wrong code: 422 OTP_INVALID with attemptsLeft. The 5th wrong code\
+        \ locks the sign-up (423 OTP_LOCKED). After 5 minutes: 410 OTP_EXPIRED. A\
+        \ number that already has a login: 409 CUSTOMER_ALREADY_EXISTS. If auth-service\
+        \ is down (503), try again with the same code."
+      operationId: verify
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifySignupRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SignupVerified"
+      security: []
+components:
+  schemas:
+    StartSignupRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          description: "2 to 100 letters, spaces, apostrophes, dots or hyphens"
+          example: Ama Mensah
+          minLength: 1
+          pattern: "[\\p{L} .'-]{2,100}"
+        phoneNumber:
+          type: string
+          example: "+233241234567"
+          minLength: 1
+          pattern: "\\+233[0-9]{9}"
+      required:
+      - fullName
+      - phoneNumber
+    SignupStarted:
+      type: object
+      properties:
+        signupId:
+          type: string
+          format: uuid
+        codeExpiresAt:
+          type: string
+          format: date-time
+    VerifySignupRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          description: The 6-digit code sent to the phone
+          example: "042917"
+          minLength: 1
+          pattern: "[0-9]{6}"
+        password:
+          type: string
+          format: password
+          description: "The new login's password, 8 to 72 characters; passed to auth-service\
+            \ and never stored here"
+          maxLength: 72
+          minLength: 8
+      required:
+      - code
+      - password
+    SignupVerified:
+      type: object
+      properties:
+        signupId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - PENDING_OTP
+          - LOCKED
+          - PHONE_VERIFIED
+          - KYC_SUBMITTED
+          - APPROVED
+          - REJECTED
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
