@@ -1,5 +1,6 @@
 package gh.paylink.transfer;
 
+import gh.paylink.common.security.TestTokens;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -13,15 +14,27 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * One Postgres and one real account-service for the whole test run, on a private Docker network.
- * Postgres gets the same init script as docker-compose, so it has transfer_db and account_db.
- * account-service runs from the jar its own module built earlier in the reactor.
+ * One Postgres, one real auth-service and one real account-service for the whole test run, on a
+ * private Docker network. Postgres gets the same init script as docker-compose, so it has every
+ * service's database. Both services run from the jars their own modules built earlier in the reactor.
+ *
+ * <p>auth-service signs with {@link #TOKENS}' key, so the customer and admin tokens tests mint are
+ * accepted exactly like the ones it issues; services get real Client Credentials tokens from it.
  */
 public final class Containers {
 
     private static final Path REPO = Path.of("../..");
 
     public static final Network NETWORK = Network.newNetwork();
+
+    /** The issuer as services inside the network see it; tokens carry it as {@code iss}. */
+    public static final String ISSUER = "http://auth-service:9000";
+
+    public static final TestTokens TOKENS = TestTokens.generate(ISSUER);
+
+    /** Test-only values, never used outside these containers. */
+    public static final String TRANSFER_SERVICE_SECRET = "transfer-service-test-secret-not-for-real-use";
+    public static final String ONBOARDING_SERVICE_SECRET = "onboarding-service-test-secret-not-for-real-use";
 
     public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
             .withDatabaseName("transfer_db_tests")
@@ -31,22 +44,44 @@ public final class Containers {
                     MountableFile.forHostPath(REPO.resolve("deploy/postgres/init-databases.sql")),
                     "/docker-entrypoint-initdb.d/01-init-databases.sql");
 
+    public static final GenericContainer<?> AUTH_SERVICE = new GenericContainer<>("eclipse-temurin:21-jre")
+            .withNetwork(NETWORK)
+            .withNetworkAliases("auth-service")
+            .withCopyFileToContainer(MountableFile.forHostPath(jar("auth-service")), "/app/auth-service.jar")
+            .withCopyFileToContainer(MountableFile.forHostPath(TOKENS.writePrivateKeyPem()), "/app/signing-key.pem")
+            .withCommand("java", "-jar", "/app/auth-service.jar")
+            .withEnv("SERVER_ADDRESS", "0.0.0.0")
+            .withEnv("DB_HOST", "postgres")
+            .withEnv("DB_NAME", "auth_db")
+            .withEnv("DB_USER", "test")
+            .withEnv("DB_PASSWORD", "test")
+            .withEnv("PAYLINK_AUTH_ISSUER", ISSUER)
+            .withEnv("PAYLINK_AUTH_SIGNING_KEY", "/app/signing-key.pem")
+            .withEnv("TRANSFER_SERVICE_CLIENT_SECRET", TRANSFER_SERVICE_SECRET)
+            .withEnv("ONBOARDING_SERVICE_CLIENT_SECRET", ONBOARDING_SERVICE_SECRET)
+            .withExposedPorts(9000)
+            .dependsOn(POSTGRES)
+            .waitingFor(Wait.forHttp("/actuator/health").forStatusCode(200))
+            .withStartupTimeout(Duration.ofMinutes(2));
+
     public static final GenericContainer<?> ACCOUNT_SERVICE = new GenericContainer<>("eclipse-temurin:21-jre")
             .withNetwork(NETWORK)
-            .withCopyFileToContainer(MountableFile.forHostPath(accountServiceJar()), "/app/account-service.jar")
+            .withCopyFileToContainer(MountableFile.forHostPath(jar("account-service")), "/app/account-service.jar")
             .withCommand("java", "-jar", "/app/account-service.jar")
             .withEnv("SERVER_ADDRESS", "0.0.0.0")
             .withEnv("DB_HOST", "postgres")
             .withEnv("DB_NAME", "account_db")
             .withEnv("DB_USER", "test")
             .withEnv("DB_PASSWORD", "test")
+            .withEnv("PAYLINK_AUTH_JWKS_URI", ISSUER + "/oauth2/jwks")
+            .withEnv("PAYLINK_AUTH_ISSUER", ISSUER)
             .withExposedPorts(8081)
-            .dependsOn(POSTGRES)
+            .dependsOn(POSTGRES, AUTH_SERVICE)
             .waitingFor(Wait.forHttp("/actuator/health").forStatusCode(200))
             .withStartupTimeout(Duration.ofMinutes(2));
 
     static {
-        ACCOUNT_SERVICE.start();
+        ACCOUNT_SERVICE.start(); // starts Postgres and auth-service first
     }
 
     private Containers() {
@@ -56,13 +91,18 @@ public final class Containers {
         return "http://" + ACCOUNT_SERVICE.getHost() + ":" + ACCOUNT_SERVICE.getMappedPort(8081);
     }
 
-    private static Path accountServiceJar() {
-        Path target = REPO.resolve("services/account-service/target");
+    /** auth-service from the host, which reaches it through the mapped port. */
+    public static String authServiceUrl() {
+        return "http://" + AUTH_SERVICE.getHost() + ":" + AUTH_SERVICE.getMappedPort(9000);
+    }
+
+    private static Path jar(String service) {
+        Path target = REPO.resolve("services/" + service + "/target");
         try (Stream<Path> files = Files.exists(target) ? Files.list(target) : Stream.empty()) {
-            return files.filter(p -> p.getFileName().toString().matches("account-service-.*\\.jar"))
+            return files.filter(p -> p.getFileName().toString().matches(service + "-[0-9].*\\.jar"))
                     .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(
-                            "account-service jar not found. Build it first: ./mvnw -pl services/account-service -am package -DskipTests"));
+                    .orElseThrow(() -> new IllegalStateException(service + " jar not found. Build it first: "
+                            + "./mvnw -pl services/" + service + " -am package -DskipTests"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

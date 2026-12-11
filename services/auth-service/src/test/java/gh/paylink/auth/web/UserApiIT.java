@@ -96,6 +96,7 @@ class UserApiIT extends IntegrationTest {
                 randomPhone(), "a-good-password");
 
         assertThat(response.getStatusCode().value()).isEqualTo(403);
+        assertThat(response.getBody()).containsEntry("code", "FORBIDDEN");
     }
 
     @Test
@@ -103,6 +104,7 @@ class UserApiIT extends IntegrationTest {
         ResponseEntity<Map<String, Object>> response = create(null, randomPhone(), "a-good-password");
 
         assertThat(response.getStatusCode().value()).isEqualTo(401);
+        assertThat(response.getBody()).containsEntry("code", "UNAUTHENTICATED");
     }
 
     @Test

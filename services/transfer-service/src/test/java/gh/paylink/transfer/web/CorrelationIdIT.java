@@ -32,12 +32,14 @@ class CorrelationIdIT extends IntegrationTest {
 
     @Test
     void oneIdAppearsInTheResponseAndInBothServicesLogs(CapturedOutput output) throws InterruptedException {
-        UUID ama = accounts.newWallet("50.00");
+        UUID amaLogin = UUID.randomUUID();
+        UUID ama = accounts.newWallet(amaLogin, "50.00");
         UUID kofi = accounts.newWallet();
         String id = "it-" + UUID.randomUUID();
 
         MvcTestResult result = mvc.post().uri("/transfers")
                 .header(CorrelationId.HEADER, id)
+                .header("Authorization", "Bearer " + TOKENS.customer(amaLogin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"sourceAccountId": "%s", "destinationAccountId": "%s", "amount": 10.00}"""
@@ -58,7 +60,8 @@ class CorrelationIdIT extends IntegrationTest {
 
     @Test
     void aRequestWithoutAnIdGetsOneBack() {
-        assertThat(mvc.get().uri("/transfers/" + UUID.randomUUID()).exchange())
+        assertThat(mvc.get().uri("/transfers/" + UUID.randomUUID())
+                .header("Authorization", "Bearer " + TOKENS.admin(UUID.randomUUID())).exchange())
                 .hasStatus(404)
                 .headers().satisfies(h -> assertThat(UUID.fromString(h.getFirst(CorrelationId.HEADER))).isNotNull());
     }

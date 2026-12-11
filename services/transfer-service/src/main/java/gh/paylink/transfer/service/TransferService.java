@@ -4,6 +4,7 @@ import gh.paylink.common.ErrorCode;
 import gh.paylink.common.PayLinkException;
 import gh.paylink.transfer.client.AccountClient;
 import gh.paylink.transfer.client.AccountServiceUnavailableException;
+import gh.paylink.transfer.client.PostingNotSentException;
 import gh.paylink.transfer.client.PostingRejectedException;
 import gh.paylink.transfer.client.PostingRequest;
 import gh.paylink.transfer.domain.Transfer;
@@ -49,6 +50,11 @@ public class TransferService {
         } catch (PostingRejectedException e) {
             log.info("Transfer {} failed: {}", transfer.getId(), e.code());
             transfer.fail(e.code());
+            return transfers.save(transfer);
+        } catch (PostingNotSentException e) {
+            // Certain that nothing moved: no token, so no posting left transfer-service.
+            log.warn("Transfer {} failed before sending: {}", transfer.getId(), e.getMessage());
+            transfer.fail(ErrorCode.SERVICE_UNAVAILABLE);
             return transfers.save(transfer);
         } catch (AccountServiceUnavailableException e) {
             log.warn("Transfer {} left PENDING: {}", transfer.getId(), e.getMessage());

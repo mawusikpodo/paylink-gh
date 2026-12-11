@@ -40,7 +40,7 @@ class RepositoryIT {
 
     @Test
     void walletRoundTripsWithGhsAndZeroBalance() {
-        Customer ama = customers.save(new Customer("Ama Mensah", "+233241000001"));
+        Customer ama = customers.save(new Customer("Ama Mensah", "+233241000001", UUID.randomUUID()));
         Account wallet = accounts.saveAndFlush(Account.openWallet(ama.getId()));
         em.clear();
 
@@ -60,18 +60,32 @@ class RepositoryIT {
 
     @Test
     void phoneNumberLookupAndUniqueness() {
-        customers.saveAndFlush(new Customer("Kofi Boateng", "+233241000002"));
+        customers.saveAndFlush(new Customer("Kofi Boateng", "+233241000002", UUID.randomUUID()));
         assertThat(customers.existsByPhoneNumber("+233241000002")).isTrue();
         assertThat(customers.existsByPhoneNumber("+233241000003")).isFalse();
 
-        assertThatThrownBy(() -> customers.saveAndFlush(new Customer("Someone Else", "+233241000002")))
+        assertThatThrownBy(() -> customers.saveAndFlush(new Customer("Someone Else", "+233241000002", UUID.randomUUID())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void ownerLookupAndOneCustomerPerLogin() {
+        UUID login = UUID.randomUUID();
+        Account wallet = accounts.saveAndFlush(Account.openWallet(
+                customers.saveAndFlush(new Customer("Abena Ofori", "+233241000006", login)).getId()));
+
+        assertThat(accounts.findOwnerAuthUserId(wallet.getId())).contains(login);
+        assertThat(accounts.findOwnerAuthUserId(Account.FUNDING_ACCOUNT_ID)).as("system account").isEmpty();
+        assertThat(accounts.findOwnerAuthUserId(UUID.randomUUID())).as("unknown account").isEmpty();
+        assertThat(customers.existsByAuthUserId(login)).isTrue();
+        assertThatThrownBy(() -> customers.saveAndFlush(new Customer("Abena Again", "+233241000007", login)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void lockingReadFindsTheAccount() {
         Account wallet = accounts.saveAndFlush(Account.openWallet(
-                customers.save(new Customer("Efua Asante", "+233241000004")).getId()));
+                customers.save(new Customer("Efua Asante", "+233241000004", UUID.randomUUID())).getId()));
         assertThat(accounts.findByIdForUpdate(wallet.getId())).isPresent();
         assertThat(accounts.findByIdForUpdate(UUID.randomUUID())).isEmpty();
     }
@@ -118,7 +132,7 @@ class RepositoryIT {
     @Test
     void databaseRejectsANegativeWalletEvenIfCodeTriedIt() {
         Account wallet = accounts.saveAndFlush(Account.openWallet(
-                customers.save(new Customer("Yaw Owusu", "+233241000005")).getId()));
+                customers.save(new Customer("Yaw Owusu", "+233241000005", UUID.randomUUID())).getId()));
 
         assertThatThrownBy(() -> em.createNativeQuery("UPDATE account SET available_balance = -0.01 WHERE id = :id")
                 .setParameter("id", wallet.getId())

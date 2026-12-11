@@ -11,6 +11,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,13 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Accounts", description = "Customers, wallets, balances and ledger history")
 public class AccountController {
 
+    /**
+     * A customer reads only their own accounts; an ADMIN reads any. A customer gets 403 for an
+     * account that does not exist too, so ids cannot be probed.
+     */
+    static final String OWNER_OR_ADMIN =
+            "hasRole('ADMIN') or (hasRole('CUSTOMER') and @accountAccess.isOwner(#id, authentication))";
+
     private final AccountService accounts;
 
     public AccountController(AccountService accounts) {
@@ -31,19 +39,24 @@ public class AccountController {
     }
 
     @PostMapping
-    @Operation(summary = "Open a customer and their GHS wallet")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('SCOPE_accounts.write')")
+    @Operation(summary = "Open a customer and their GHS wallet",
+            description = "onboarding-service (scope accounts.write) after KYC approval, or an ADMIN.")
     public ResponseEntity<AccountResponse> open(@Valid @RequestBody OpenAccountRequest request) {
-        AccountResponse body = AccountResponse.from(accounts.openWallet(request.fullName(), request.phoneNumber()));
+        AccountResponse body = AccountResponse.from(
+                accounts.openWallet(request.fullName(), request.phoneNumber(), request.authUserId()));
         return ResponseEntity.created(URI.create("/accounts/" + body.id())).body(body);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize(OWNER_OR_ADMIN)
     @Operation(summary = "Get an account")
     public AccountResponse get(@PathVariable UUID id) {
         return AccountResponse.from(accounts.get(id));
     }
 
     @GetMapping("/{id}/balance")
+    @PreAuthorize(OWNER_OR_ADMIN)
     @Operation(summary = "Get an account's available balance")
     public BalanceResponse balance(@PathVariable UUID id) {
         Account account = accounts.balance(id);
@@ -51,6 +64,7 @@ public class AccountController {
     }
 
     @GetMapping("/{id}/entries")
+    @PreAuthorize(OWNER_OR_ADMIN)
     @Operation(summary = "List an account's ledger entries, newest first")
     public PageResponse<LedgerEntryResponse> entries(
             @PathVariable UUID id,

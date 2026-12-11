@@ -34,12 +34,12 @@ public class AccountService {
     }
 
     @Transactional
-    public AccountView openWallet(String fullName, String phoneNumber) {
-        // The unique constraint still catches a race between two sign-ups with the same number.
-        if (customers.existsByPhoneNumber(phoneNumber)) {
+    public AccountView openWallet(String fullName, String phoneNumber, UUID authUserId) {
+        // The unique constraints still catch a race between two sign-ups with the same number or login.
+        if (customers.existsByPhoneNumber(phoneNumber) || customers.existsByAuthUserId(authUserId)) {
             throw new PayLinkException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
         }
-        Customer customer = customers.save(new Customer(fullName.strip(), phoneNumber));
+        Customer customer = customers.save(new Customer(fullName.strip(), phoneNumber, authUserId));
         Account wallet = accounts.save(Account.openWallet(customer.getId()));
         return new AccountView(wallet, Optional.of(customer));
     }

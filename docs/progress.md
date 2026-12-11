@@ -6,8 +6,9 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19, #24 and #20
-merged (PRs #34 to #36). #21 (users, roles, login) is in review on branch `feat/21-users-login`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19, #24, #20 and #21
+merged (PRs #34 to #37). #22 and #23 (resource servers) are in review together on branch
+`feat/22-23-resource-servers`.
 
 ## Done
 
@@ -71,7 +72,21 @@ merged (PRs #34 to #36). #21 (users, roles, login) is in review on branch `feat/
   refresh tokens, so auth-service adds a generator and a public-client authenticator for refresh and
   revoke only (your call; ADR 003 amended). `POST /internal/users` (scope `users.write`) with spec
   `docs/api/auth-service.yaml`; first admin from `PAYLINK_ADMIN_USERNAME`/`PASSWORD`; CORS for the web
-  origin. `PkceFlowIT` runs the whole browser flow. Build: 207 tests (139 unit, 68 integration)
+  origin. `PkceFlowIT` runs the whole browser flow. Build: 207 tests (139 unit, 68 integration).
+  PR #37 merged
+- 2026-12-11: #22 and #23 in one PR, because once account-service needs tokens transfer-service
+  breaks until it has one. `libs/common` security: `roles` → `ROLE_*`, `scope` → `SCOPE_*`; 401
+  `UNAUTHENTICATED` and 403 `FORBIDDEN` as problem responses (with the `Bearer` challenge);
+  `@PreAuthorize` refusals as 403, not 500; `PayLinkResourceServer` applies it all, and auth-service's
+  `/internal/**` now uses it. `TestTokens` in a `paylink-common` test-jar signs real tokens for tests.
+  account-service: `customer.auth_user_id` (Flyway V3, unique; `authUserId` required on
+  `POST /accounts`); owner or `ADMIN` reads, `accounts.write` or `ADMIN` opens, `internal.postings`
+  posts; a customer gets 403 for unknown accounts too. transfer-service: customers send, the source
+  wallet checked by relaying their token to account-service before anything is stored; sender,
+  recipient or `ADMIN` read a transfer, anyone else 404; postings carry its own Client Credentials
+  token (cached, refetched before expiry); refused credentials fail the transfer since nothing was sent.
+  ITs run real auth-service and account-service jars; the auth container signs with the test key.
+  Build: 236 tests (143 unit, 93 integration). Module order: common, auth, account, transfer
 
 ## Next
 
@@ -81,8 +96,10 @@ merged (PRs #34 to #36). #21 (users, roles, login) is in review on branch `feat/
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #21 PR, then #22 (account-service as a resource server; shared resource-server
-      setup in `libs/common`, 401/403 as `ProblemDetail`)
+- [ ] Merge the #22/#23 PR, then #25 (api-gateway)
+- [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
+      transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
+      from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
 
 ## Open decisions
@@ -98,8 +115,11 @@ merged (PRs #34 to #36). #21 (users, roles, login) is in review on branch `feat/
   gateway (`/api/v1` stripped); services keep unversioned paths.
 - Decided 2026-12-11 (#21, ADR 003 amendment): `paylink-web` gets rotating refresh tokens through a
   small extension of Spring Authorization Server, not BFF or silent re-login. Revisit in Phase 8.
-- Open: auth-service's `/internal/**` 401 and 403 are Spring Security's bare responses, not
-  `ProblemDetail`. #22 brings the shared resource-server setup and fixes them everywhere.
+- Done (#22): auth-service's `/internal/**` 401 and 403 are now problem responses, like every
+  service's.
+- Decided 2026-12-11 (#22/#23): customers get 403 for accounts that do not exist and 404 for
+  transfers that are not theirs, so neither can be probed. Phase 1 customers have no login; only an
+  `ADMIN` reads them.
 - Open: the JWKS holds one key. The rotation in ADR 003 needs a second, verify-only key in the set;
   add it before the first real rotation (Phase 5 at the latest).
 - Open: gateway flavour. Server WebMVC is preferred (MDC works as in the services); #25 switches to
