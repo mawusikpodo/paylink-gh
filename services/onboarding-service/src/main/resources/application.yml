@@ -14,6 +14,11 @@ spring:
     username: ${DB_USER:paylink}
     # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
     password: ${DB_PASSWORD:paylink-dev}
+  servlet:
+    multipart:
+      # The selfie is checked against 2 MB by the service; these stop anything far larger early (413).
+      max-file-size: 2MB
+      max-request-size: 3MB
   jpa:
     open-in-view: false
     hibernate:
@@ -37,6 +42,12 @@ spring:
             client-secret: ${ONBOARDING_SERVICE_CLIENT_SECRET}
             authorization-grant-type: client_credentials
             scope: users.write
+          account-service:
+            provider: paylink-auth
+            client-id: onboarding-service
+            client-secret: ${ONBOARDING_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: accounts.write
         provider:
           paylink-auth:
             token-uri: ${PAYLINK_AUTH_URL:http://localhost:9000}/oauth2/token
@@ -52,6 +63,11 @@ paylink:
       max-per-day: 5
     auth-service:
       url: ${PAYLINK_AUTH_URL:http://localhost:9000}
+    account-service:
+      url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
+    documents:
+      # KYC selfies. Development default; a real deployment mounts durable storage here (MinIO in Phase 7).
+      dir: ${ONBOARDING_DOCUMENTS_DIR:${java.io.tmpdir}/paylink/onboarding-documents}
 
 management:
   endpoints:
@@ -60,6 +76,10 @@ management:
         include: health,info
 
 logging:
+  level:
+    # Postgres puts the offending values in constraint errors (a Ghana Card number, a phone number), and
+    # this logger prints them. The service turns those errors into problem responses itself.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "off"
   structured:
     format:
       # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.

@@ -72,7 +72,8 @@ public final class Services {
             .withEnv("PAYLINK_AUTH_URL", ISSUER)
             .withEnv("ONBOARDING_SERVICE_CLIENT_SECRET", ONBOARDING_SERVICE_SECRET)
             .withEnv("ONBOARDING_OTP_KEY", "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
-            .dependsOn(POSTGRES, AUTH_SERVICE);
+            .withEnv("ACCOUNT_SERVICE_URL", "http://account-service:8081")
+            .dependsOn(POSTGRES, AUTH_SERVICE, ACCOUNT_SERVICE);
 
     static {
         TRANSFER_SERVICE.start(); // and everything it depends on

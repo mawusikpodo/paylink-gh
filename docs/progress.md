@@ -6,9 +6,10 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #26, #29 and
-#30 merged (PRs #34 to #42); the Phase 2 gate is ticked in the plan. #27 (sign-up and OTP) is in
-review on branch `feat/27-onboarding-signup`; #28 (KYC and approval) is next.
+Phase 2 core is built (auth server, API gateway, correlation IDs, onboarding). #19 to #27, #29 and
+#30 merged (PRs #34 to #43); the Phase 2 gate is ticked in the plan. #28 (KYC and approval), the
+last core story, is in review on branch `feat/28-onboarding-kyc`. Then the Phase 2 retro;
+stretch stories #31 to #33 are optional.
 
 ## Done
 
@@ -128,6 +129,14 @@ review on branch `feat/27-onboarding-signup`; #28 (KYC and approval) is next.
   `users.write` token. The gateway opens only these two paths without a token. Client Credentials
   setup moved to `libs/common` (`ServiceTokens`). Design note: `docs/design/onboarding.md`.
   Build: 289 tests (158 unit, 131 integration)
+- 2026-12-11: #28, KYC and admin approval. The customer submits Ghana Card number, date of birth
+  (18 or older) and a selfie (JPEG or PNG by its bytes, at most 2 MB, stored behind
+  `DocumentStore` on local disk). An `ADMIN` reviews the queue and the selfie, then approves or
+  rejects with a reason. Approval opens the wallet in account-service with `accounts.write`. One
+  Ghana Card per customer. `OnboardingJourneyIT` runs the whole journey through the gateway and
+  shows a transfer is refused (403) before approval and reaches the ledger after. `PersonalDataLogIT`
+  scans the logs of a full onboarding for the name, phone, card and birth date. Build: 305 tests
+  (166 unit, 139 integration)
 
 ## Next
 
@@ -137,7 +146,9 @@ review on branch `feat/27-onboarding-signup`; #28 (KYC and approval) is next.
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #27 PR; then #28 (KYC and admin approval), the last core Phase 2 story
+- [ ] Merge the #28 PR, then tick "Build the onboarding flow end to end" in the plan
+- [ ] Phase 2 retro in `docs/retros/phase2.md`; decide whether to take any stretch story (#31
+      partner quotas, #32 developer portal, #33 Kong or WSO2) or start Phase 3
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` to `deploy/.env`
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
@@ -150,8 +161,7 @@ review on branch `feat/27-onboarding-signup`; #28 (KYC and approval) is next.
   container (eclipse-temurin:21-jre) on a Testcontainers network with Postgres. WireMock and contract
   tests come in Phase 4. Cost: about 20 s per run to boot account-service; the first run also pulls
   the JRE image.
-- Open: Phase 2 core is 49 points for two weeks, against Phase 1's plan of 39 points in three. If
-  it runs long, move onboarding (#27, #28; 13 points) to a later sprint.
+- Closed 2026-12-11: Phase 2 core (49 points) all landed in the sprint, onboarding included.
 - Decided 2026-12-11 (ADR 003): transfer-service checks wallet ownership by relaying the customer's
   token to `GET /accounts/{id}`, and posts with its own service token. Versioning lives at the
   gateway (`/api/v1` stripped); services keep unversioned paths.
