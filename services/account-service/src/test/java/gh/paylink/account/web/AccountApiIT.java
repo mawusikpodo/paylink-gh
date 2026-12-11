@@ -15,17 +15,23 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+/** The account API over HTTP with real Postgres, each call carrying the token its caller would hold. */
 @AutoConfigureMockMvc
 class AccountApiIT extends IntegrationTest {
+
+    private final String onboarding = TOKENS.service("onboarding-service", "accounts.write");
+    private final String transferService = TOKENS.service("transfer-service", "internal.postings");
+    private final String admin = TOKENS.admin(UUID.randomUUID());
 
     @Autowired
     private MockMvcTester mvc;
 
     @Test
-    void openAWalletThenReadItBack() {
+    void onboardingOpensAWalletAndItsOwnerReadsItBack() {
         String phone = randomGhanaPhone();
-        MvcTestResult created = post("/accounts", """
-                {"fullName": "Ama Mensah", "phoneNumber": "%s"}""".formatted(phone));
+        UUID login = UUID.randomUUID();
+        MvcTestResult created = post("/accounts", onboarding, """
+                {"fullName": "Ama Mensah", "phoneNumber": "%s", "authUserId": "%s"}""".formatted(phone, login));
 
         assertThat(created).hasStatus(201).bodyJson()
                 .hasPathSatisfying("$.type", v -> v.assertThat().isEqualTo("WALLET"))
@@ -33,53 +39,62 @@ class AccountApiIT extends IntegrationTest {
                 .hasPathSatisfying("$.customer.phoneNumber", v -> v.assertThat().isEqualTo(phone));
         String id = created.getResponse().getHeader("Location").replace("/accounts/", "");
 
-        assertThat(mvc.get().uri("/accounts/{id}", id)).hasStatusOk().bodyJson()
+        String owner = TOKENS.customer(login);
+        assertThat(get("/accounts/" + id, owner)).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.customer.fullName", v -> v.assertThat().isEqualTo("Ama Mensah"));
-        assertThat(mvc.get().uri("/accounts/{id}/balance", id)).hasStatusOk().bodyJson()
+        assertThat(get("/accounts/" + id + "/balance", owner)).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.availableBalance", v -> v.assertThat().asNumber().isEqualTo(0.0));
     }
 
     @Test
-    void duplicatePhoneNumberIsAConflict() {
+    void duplicatePhoneNumberOrLoginIsAConflict() {
         String phone = randomGhanaPhone();
-        String body = """
-                {"fullName": "Kofi Boateng", "phoneNumber": "%s"}""".formatted(phone);
-        assertThat(post("/accounts", body)).hasStatus(201);
+        UUID login = UUID.randomUUID();
+        assertThat(post("/accounts", onboarding, """
+                {"fullName": "Kofi Boateng", "phoneNumber": "%s", "authUserId": "%s"}""".formatted(phone, login)))
+                .hasStatus(201);
 
-        assertThat(post("/accounts", body)).hasStatus(409).bodyJson()
+        assertThat(post("/accounts", onboarding, """
+                {"fullName": "Kofi Boateng", "phoneNumber": "%s", "authUserId": "%s"}""".formatted(phone, UUID.randomUUID())))
+                .hasStatus(409).bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("CUSTOMER_ALREADY_EXISTS"));
+        assertThat(post("/accounts", onboarding, """
+                {"fullName": "Kofi Again", "phoneNumber": "%s", "authUserId": "%s"}""".formatted(randomGhanaPhone(), login)))
+                .hasStatus(409);
     }
 
     @Test
     void invalidSignUpListsEveryBadField() {
-        assertThat(post("/accounts", """
+        assertThat(post("/accounts", onboarding, """
                 {"fullName": "", "phoneNumber": "0241234567"}"""))
                 .hasStatus(400).bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("VALIDATION_FAILED"))
-                .hasPathSatisfying("$.errors.length()", v -> v.assertThat().asNumber().isEqualTo(2));
+                .hasPathSatisfying("$.errors[*].field", v -> v.assertThat().asArray()
+                        .containsExactlyInAnyOrder("authUserId", "fullName", "phoneNumber"));
     }
 
     @Test
-    void unknownAccountIsNotFound() {
-        assertThat(mvc.get().uri("/accounts/{id}", UUID.randomUUID())).hasStatus(404).bodyJson()
+    void unknownAccountIsNotFoundForAnAdmin() {
+        assertThat(get("/accounts/" + UUID.randomUUID(), admin)).hasStatus(404).bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("ACCOUNT_NOT_FOUND"));
     }
 
     @Test
     void postingMovesMoneyAndShowsInHistoryNewestFirst() {
-        UUID ama = newWallet("100.00");
+        UUID amaLogin = UUID.randomUUID();
+        UUID ama = newWallet(amaLogin);
+        fund(ama, "100.00");
         UUID kofi = newWallet();
-        UUID transferId = UUID.randomUUID();
         String posting = """
                 {"transferId": "%s", "debitAccountId": "%s", "creditAccountId": "%s", "amount": 60.00}"""
-                .formatted(transferId, ama, kofi);
+                .formatted(UUID.randomUUID(), ama, kofi);
 
-        assertThat(post("/internal/postings", posting)).hasStatus(201).bodyJson()
+        assertThat(post("/internal/postings", transferService, posting)).hasStatus(201).bodyJson()
                 .hasPathSatisfying("$.replayed", v -> v.assertThat().isEqualTo(false));
-        assertThat(post("/internal/postings", posting)).hasStatus(200).bodyJson()
+        assertThat(post("/internal/postings", transferService, posting)).hasStatus(200).bodyJson()
                 .hasPathSatisfying("$.replayed", v -> v.assertThat().isEqualTo(true));
 
-        assertThat(mvc.get().uri("/accounts/{id}/entries?size=1", ama)).hasStatusOk().bodyJson()
+        assertThat(get("/accounts/" + ama + "/entries?size=1", TOKENS.customer(amaLogin))).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.totalElements", v -> v.assertThat().asNumber().isEqualTo(2))
                 .hasPathSatisfying("$.totalPages", v -> v.assertThat().asNumber().isEqualTo(2))
                 .hasPathSatisfying("$.content[0].direction", v -> v.assertThat().isEqualTo("DEBIT"))
@@ -89,7 +104,7 @@ class AccountApiIT extends IntegrationTest {
     @Test
     void overdraftIsInsufficientFunds() {
         UUID ama = newWallet("5.00");
-        assertThat(post("/internal/postings", """
+        assertThat(post("/internal/postings", transferService, """
                 {"transferId": "%s", "debitAccountId": "%s", "creditAccountId": "%s", "amount": 5.01}"""
                 .formatted(UUID.randomUUID(), ama, Account.FUNDING_ACCOUNT_ID)))
                 .hasStatus(422).bodyJson()
@@ -99,7 +114,7 @@ class AccountApiIT extends IntegrationTest {
     @Test
     void postingValidatesAmountAndAccounts() {
         UUID ama = newWallet();
-        assertThat(post("/internal/postings", """
+        assertThat(post("/internal/postings", transferService, """
                 {"transferId": "%s", "debitAccountId": "%s", "creditAccountId": "%s", "amount": 1.001}"""
                 .formatted(UUID.randomUUID(), ama, ama)))
                 .hasStatus(400).bodyJson()
@@ -109,7 +124,7 @@ class AccountApiIT extends IntegrationTest {
 
     @Test
     void pageSizeIsCapped() {
-        assertThat(mvc.get().uri("/accounts/{id}/entries?size=500", newWallet())).hasStatus(400).bodyJson()
+        assertThat(get("/accounts/" + newWallet() + "/entries?size=500", admin)).hasStatus(400).bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("VALIDATION_FAILED"));
     }
 
@@ -121,13 +136,18 @@ class AccountApiIT extends IntegrationTest {
         String yaml = spec.getResponse().getContentAsString(StandardCharsets.UTF_8)
                 // The test server's URL is not part of the contract.
                 .replaceAll("(?m)^servers:\\n(?:[ -].*\\n)*", "");
-        assertThat(yaml).contains("/internal/postings", "/accounts/{id}/entries");
+        assertThat(yaml).contains("/internal/postings", "/accounts/{id}/entries", "bearerToken", "authUserId");
         Path target = Path.of("../../docs/api/account-service.yaml");
         Files.createDirectories(target.getParent());
         Files.writeString(target, yaml, StandardCharsets.UTF_8);
     }
 
-    private MvcTestResult post(String uri, String json) {
-        return mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+    private MvcTestResult get(String uri, String token) {
+        return mvc.get().uri(uri).header("Authorization", "Bearer " + token).exchange();
+    }
+
+    private MvcTestResult post(String uri, String token, String json) {
+        return mvc.post().uri(uri).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 }

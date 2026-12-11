@@ -1,6 +1,6 @@
 server:
   port: ${SERVER_PORT:8081}
-  # No authentication until the gateway arrives in Phase 2, so listen on localhost only.
+  # Localhost in development; containers set SERVER_ADDRESS=0.0.0.0. Every request needs a JWT.
   address: ${SERVER_ADDRESS:127.0.0.1}
 
 spring:
@@ -11,6 +11,14 @@ spring:
     username: ${DB_USER:paylink}
     # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
     password: ${DB_PASSWORD:paylink-dev}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keys from auth-service; the issuer is checked separately because inside Docker the JWKS
+          # address (http://auth-service:9000) differs from the issuer browsers see.
+          jwk-set-uri: ${PAYLINK_AUTH_JWKS_URI:http://localhost:9000/oauth2/jwks}
+          issuer-uri: ${PAYLINK_AUTH_ISSUER:http://localhost:9000}
   jpa:
     open-in-view: false
     hibernate:

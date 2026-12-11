@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: PayLink account-service
-  description: "Customers, GHS wallets and the double-entry ledger. Errors are RFC\
-    \ 7807 problem responses with a stable `code`."
+  description: "Customers, GHS wallets and the double-entry ledger. Every call needs\
+    \ a bearer JWT from auth-service: customers read their own accounts, ADMIN reads\
+    \ any, services use their scopes. Errors are RFC 7807 problem responses with a\
+    \ stable `code`."
   version: v1
+security:
+- bearerToken: []
 tags:
 - name: Accounts
   description: "Customers, wallets, balances and ledger history"
@@ -36,6 +40,8 @@ paths:
       tags:
       - Accounts
       summary: Open a customer and their GHS wallet
+      description: "onboarding-service (scope accounts.write) after KYC approval,\
+        \ or an ADMIN."
       operationId: open
       requestBody:
         content:
@@ -196,7 +202,12 @@ components:
           example: "+233241234567"
           minLength: 1
           pattern: "^\\+233[0-9]{9}$"
+        authUserId:
+          type: string
+          format: uuid
+          description: The customer's user id in auth-service (the sub of their tokens)
       required:
+      - authUserId
       - fullName
       - phoneNumber
     AccountResponse:
@@ -293,3 +304,8 @@ components:
         asOf:
           type: string
           format: date-time
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

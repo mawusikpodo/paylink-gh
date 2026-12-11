@@ -112,6 +112,21 @@ account-service gains `customer.auth_user_id` (Flyway migration, unique) and che
 `@PreAuthorize`. `POST /accounts` needs `accounts.write` or `ADMIN`: wallets are opened by
 onboarding after KYC approval, not by customers directly.
 
+Decided while building #22 and #23:
+
+- A customer gets 403 for an account that does not exist, the same as for someone else's, so
+  account ids cannot be probed. Phase 1 customers have no `auth_user_id`; only an `ADMIN` reads them.
+- transfer-service: `POST /transfers` is for `CUSTOMER` only (an `ADMIN` does not send money as
+  someone). A transfer can be read by its sender, by its recipient (wallet transfers) and by an
+  `ADMIN`; anyone else gets 404 `TRANSFER_NOT_FOUND`, not 403, for the same reason. Listing by
+  account needs that account to be the caller's (403 otherwise) or `ADMIN`.
+- The service token is cached in memory and fetched again a minute before it expires; a 401 from
+  account-service drops it. If auth-service refuses the credentials, no posting is sent, so the
+  transfer is failed with `SERVICE_UNAVAILABLE`: unlike a timeout, nothing can have moved.
+- The shared pieces live in `libs/common` (`gh.paylink.common.security`): the authorities converter,
+  the 401/403 problem responses, method security, and `PayLinkResourceServer` to apply them. Each
+  service writes only its own endpoint rules. auth-service's `/internal/**` uses them too.
+
 ## api-gateway
 
 - Spring Cloud Gateway. Preferred flavour: Server WebMVC, so the servlet-based correlation filter
@@ -150,8 +165,10 @@ the customer can log in but has no wallet, so cannot send money.
 
 - auth-service: an integration test runs the full PKCE flow (authorize, log in, exchange the code)
   and decodes `sub` and `roles`; a Client Credentials test gets a service token.
-- Resource servers: slice tests with mock JWTs for every endpoint's 401 and 403; integration tests
-  run auth-service from its jar in a container, like account-service in Phase 1.
+- Resource servers: every endpoint's 401 and 403 with real tokens signed by a test key
+  (`TestTokens`, in the `paylink-common` test-jar). transfer-service's integration tests run
+  auth-service from its jar in a container, signing with that same key, so minted customer tokens
+  and real service tokens are checked side by side.
 - Gateway: `/internal/**` returns 404; rate limit and reset against Testcontainers Redis.
 - Gate (#30): one transfer through the gateway, then the same correlation ID is found in the logs
   of gateway, transfer-service and account-service. Runs in `./mvnw verify` and CI.

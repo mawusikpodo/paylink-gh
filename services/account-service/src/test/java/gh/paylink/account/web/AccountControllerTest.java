@@ -12,6 +12,7 @@ import gh.paylink.account.domain.LedgerEntry;
 import gh.paylink.account.domain.PostingType;
 import gh.paylink.account.service.AccountService;
 import gh.paylink.account.service.AccountService.AccountView;
+import gh.paylink.account.TestSecurityConfiguration;
 import gh.paylink.account.service.PostingService;
 import gh.paylink.common.ErrorCode;
 import gh.paylink.common.PayLinkException;
@@ -23,6 +24,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
@@ -32,7 +34,10 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /** Web slice: request mapping, validation and error rendering, with the service layer mocked. */
 @WebMvcTest(AccountController.class)
+@Import({SecurityConfig.class, TestSecurityConfiguration.class})
 class AccountControllerTest {
+
+    private static final String ADMIN = "Bearer " + TestSecurityConfiguration.TOKENS.admin(UUID.randomUUID());
 
     @Autowired
     private MockMvcTester mvc;
@@ -44,15 +49,19 @@ class AccountControllerTest {
     @MockitoBean
     private PostingService postings;
 
-    private final Customer ama = new Customer("Ama Mensah", "+233241234567");
+    @MockitoBean
+    private AccountAccess accountAccess;
+
+    private final Customer ama = new Customer("Ama Mensah", "+233241234567", UUID.randomUUID());
     private final Account wallet = Account.openWallet(ama.getId());
 
     @Test
     void openReturns201WithLocationAndBody() {
-        given(accounts.openWallet("Ama Mensah", "+233241234567")).willReturn(new AccountView(wallet, Optional.of(ama)));
+        given(accounts.openWallet("Ama Mensah", "+233241234567", ama.getAuthUserId()))
+                .willReturn(new AccountView(wallet, Optional.of(ama)));
 
-        assertThat(mvc.post().uri("/accounts").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"fullName\": \"Ama Mensah\", \"phoneNumber\": \"+233241234567\"}"))
+        assertThat(mvc.post().uri("/accounts").header("Authorization", ADMIN).contentType(MediaType.APPLICATION_JSON)
+                .content(openRequest()))
                 .hasStatus(201)
                 .hasHeader("Location", "/accounts/" + wallet.getId())
                 .bodyJson()
@@ -63,22 +72,22 @@ class AccountControllerTest {
 
     @Test
     void invalidBodyIs400AndNeverReachesTheService() {
-        assertThat(mvc.post().uri("/accounts").contentType(MediaType.APPLICATION_JSON)
+        assertThat(mvc.post().uri("/accounts").header("Authorization", ADMIN).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"fullName\": \"\", \"phoneNumber\": \"0241234567\"}"))
                 .hasStatus(400)
                 .bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("VALIDATION_FAILED"))
                 .hasPathSatisfying("$.errors[*].field", v -> v.assertThat().asArray()
-                        .containsExactly("fullName", "phoneNumber"));
+                        .containsExactly("authUserId", "fullName", "phoneNumber"));
         verifyNoInteractions(accounts);
     }
 
     @Test
     void duplicatePhoneIs409() {
-        given(accounts.openWallet(any(), any())).willThrow(new PayLinkException(ErrorCode.CUSTOMER_ALREADY_EXISTS));
+        given(accounts.openWallet(any(), any(), any())).willThrow(new PayLinkException(ErrorCode.CUSTOMER_ALREADY_EXISTS));
 
-        assertThat(mvc.post().uri("/accounts").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"fullName\": \"Ama Mensah\", \"phoneNumber\": \"+233241234567\"}"))
+        assertThat(mvc.post().uri("/accounts").header("Authorization", ADMIN).contentType(MediaType.APPLICATION_JSON)
+                .content(openRequest()))
                 .hasStatus(409)
                 .bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("CUSTOMER_ALREADY_EXISTS"));
@@ -89,7 +98,7 @@ class AccountControllerTest {
         UUID id = UUID.randomUUID();
         given(accounts.get(id)).willThrow(new PayLinkException(ErrorCode.ACCOUNT_NOT_FOUND, "Account " + id + " does not exist"));
 
-        assertThat(mvc.get().uri("/accounts/{id}", id))
+        assertThat(mvc.get().uri("/accounts/{id}", id).header("Authorization", ADMIN))
                 .hasStatus(404)
                 .bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("ACCOUNT_NOT_FOUND"));
@@ -97,7 +106,7 @@ class AccountControllerTest {
 
     @Test
     void malformedIdIs400() {
-        assertThat(mvc.get().uri("/accounts/not-a-uuid"))
+        assertThat(mvc.get().uri("/accounts/not-a-uuid").header("Authorization", ADMIN))
                 .hasStatus(400)
                 .bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("VALIDATION_FAILED"));
@@ -108,7 +117,7 @@ class AccountControllerTest {
         wallet.credit(new BigDecimal("12.50"));
         given(accounts.balance(wallet.getId())).willReturn(wallet);
 
-        assertThat(mvc.get().uri("/accounts/{id}/balance", wallet.getId()))
+        assertThat(mvc.get().uri("/accounts/{id}/balance", wallet.getId()).header("Authorization", ADMIN))
                 .hasStatusOk()
                 .bodyJson()
                 .hasPathSatisfying("$.currency", v -> v.assertThat().isEqualTo("GHS"))
@@ -124,7 +133,7 @@ class AccountControllerTest {
         given(accounts.entries(wallet.getId(), 2, 5))
                 .willReturn(new PageImpl<>(List.of(entry), PageRequest.of(2, 5), 11));
 
-        assertThat(mvc.get().uri("/accounts/{id}/entries?page=2&size=5", wallet.getId()))
+        assertThat(mvc.get().uri("/accounts/{id}/entries?page=2&size=5", wallet.getId()).header("Authorization", ADMIN))
                 .hasStatusOk()
                 .bodyJson()
                 .hasPathSatisfying("$.page", v -> v.assertThat().asNumber().isEqualTo(2))
@@ -135,10 +144,16 @@ class AccountControllerTest {
 
     @Test
     void pageSizeOver100Is400() {
-        assertThat(mvc.get().uri("/accounts/{id}/entries?size=101", wallet.getId()))
+        assertThat(mvc.get().uri("/accounts/{id}/entries?size=101", wallet.getId()).header("Authorization", ADMIN))
                 .hasStatus(400)
                 .bodyJson()
                 .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("VALIDATION_FAILED"));
         verifyNoInteractions(accounts);
+    }
+
+    private String openRequest() {
+        return """
+                {"fullName": "Ama Mensah", "phoneNumber": "+233241234567", "authUserId": "%s"}"""
+                .formatted(ama.getAuthUserId());
     }
 }

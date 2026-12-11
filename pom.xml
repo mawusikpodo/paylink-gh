@@ -20,10 +20,10 @@
 
     <modules>
         <module>libs/common</module>
-        <module>services/account-service</module>
-        <!-- After account-service: its integration tests run the account-service jar. -->
-        <module>services/transfer-service</module>
         <module>services/auth-service</module>
+        <module>services/account-service</module>
+        <!-- After auth-service and account-service: its integration tests run both jars. -->
+        <module>services/transfer-service</module>
         <!-- Added phase by phase:
         <module>services/onboarding-service</module>
         <module>services/notification-service</module>

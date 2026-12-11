@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: PayLink transfer-service
-  description: Wallet-to-wallet transfers and their status. Errors are RFC 7807 problem
-    responses with a stable `code`.
+  description: "Wallet-to-wallet transfers and their status. Every call needs a customer's\
+    \ (or, for reads, an ADMIN's) bearer JWT from auth-service; customers see only\
+    \ transfers touching their own wallets. Errors are RFC 7807 problem responses\
+    \ with a stable `code`."
   version: v1
+security:
+- bearerToken: []
 tags:
 - name: Transfers
   description: Send money and follow its status
@@ -72,6 +76,8 @@ paths:
       tags:
       - Transfers
       summary: Get a transfer
+      description: The sender or the recipient can read it; an ADMIN can read any.
+        Anyone else gets 404.
       operationId: get
       parameters:
       - name: id
@@ -187,3 +193,8 @@ components:
         updatedAt:
           type: string
           format: date-time
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

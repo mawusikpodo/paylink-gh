@@ -13,6 +13,7 @@ import gh.paylink.auth.tokens.PublicClientRefreshAuthenticationProvider;
 import gh.paylink.auth.tokens.RotatingRefreshTokenGenerator;
 import gh.paylink.auth.tokens.UserClaimsCustomizer;
 import gh.paylink.common.correlation.CorrelationId;
+import gh.paylink.common.security.PayLinkResourceServer;
 import java.time.Clock;
 import java.util.List;
 import org.slf4j.Logger;
@@ -24,7 +25,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -83,17 +83,17 @@ public class AuthorizationServerConfig {
         return http.build();
     }
 
-    /** Service-to-service API: a bearer token with the right scope, no session, no login page. */
+    /**
+     * Service-to-service API with the rules every PayLink resource server shares: a bearer token with
+     * the right scope, no session, 401 and 403 as problem responses.
+     */
     @Bean
     @Order(2)
-    SecurityFilterChain internalApiChain(HttpSecurity http) throws Exception {
-        http.securityMatcher("/internal/**")
-                .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.POST, "/internal/users").hasAuthority("SCOPE_users.write")
-                        .anyRequest().denyAll())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.disable())
-                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(withDefaults()));
+    SecurityFilterChain internalApiChain(HttpSecurity http, PayLinkResourceServer resourceServer) throws Exception {
+        http.securityMatcher("/internal/**");
+        resourceServer.apply(http).authorizeHttpRequests(requests -> requests
+                .requestMatchers(HttpMethod.POST, "/internal/users").hasAuthority("SCOPE_users.write")
+                .anyRequest().denyAll());
         return http.build();
     }
 

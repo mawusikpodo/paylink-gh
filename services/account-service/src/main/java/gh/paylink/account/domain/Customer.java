@@ -20,16 +20,21 @@ public class Customer {
     @Column(name = "phone_number", nullable = false, unique = true)
     private String phoneNumber;
 
+    /** The customer's login in auth-service: the {@code sub} of their tokens. Null for Phase 1 customers. */
+    @Column(name = "auth_user_id", unique = true)
+    private UUID authUserId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected Customer() {
     }
 
-    public Customer(String fullName, String phoneNumber) {
+    public Customer(String fullName, String phoneNumber, UUID authUserId) {
         this.id = UUID.randomUUID();
         this.fullName = fullName;
         this.phoneNumber = phoneNumber;
+        this.authUserId = authUserId;
         this.createdAt = Instant.now();
     }
 
@@ -43,6 +48,10 @@ public class Customer {
 
     public String getPhoneNumber() {
         return phoneNumber;
+    }
+
+    public UUID getAuthUserId() {
+        return authUserId;
     }
 
     public Instant getCreatedAt() {
