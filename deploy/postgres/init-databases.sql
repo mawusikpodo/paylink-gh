@@ -5,3 +5,4 @@ CREATE DATABASE transfer_db;
 CREATE DATABASE auth_db;
 CREATE DATABASE onboarding_db;
 CREATE DATABASE notification_db;
+CREATE DATABASE momo_db;

@@ -1,0 +1,186 @@
+openapi: 3.1.0
+info:
+  title: PayLink momo-simulator
+  description: "A simulated mobile-money operator for tests, not part of PayLink's\
+    \ API. Requests are accepted (202) and settle later; each result is sent to the\
+    \ callback URL with an `X-Momo-Signature` header (`t=<unix seconds>,v1=<hex HMAC-SHA256\
+    \ of \"t.body\">`). A client's reference is acted on once. Calls need a Client\
+    \ Credentials token with the scope `momo`. Faults are set on the management port\
+    \ at `/admin/faults`."
+  version: v1
+security:
+- bearerToken: []
+tags:
+- name: Payments
+  description: Collections and disbursements; each settles later and is reported by
+    webhook
+paths:
+  /disbursements:
+    post:
+      tags:
+      - Payments
+      summary: Pay money out to a MoMo wallet
+      operationId: disburse
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+        required: true
+      responses:
+        "202":
+          description: Accepted; the result follows by webhook
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+        "200":
+          description: "The reference was used before with the same details: that\
+            \ transaction"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+        "422":
+          description: The reference was used before with different details
+          content:
+            application/problem+json: {}
+        "503":
+          description: Simulated outage; nothing was recorded
+          content:
+            application/problem+json: {}
+  /collections:
+    post:
+      tags:
+      - Payments
+      summary: Collect money from a MoMo wallet (the payer approves on their phone)
+      operationId: collect
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+        required: true
+      responses:
+        "202":
+          description: Accepted; the result follows by webhook
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+        "200":
+          description: "The reference was used before with the same details: that\
+            \ transaction"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+  /disbursements/{reference}:
+    get:
+      tags:
+      - Payments
+      summary: "A disbursement's status, by the client's reference"
+      operationId: disbursement
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+  /collections/{reference}:
+    get:
+      tags:
+      - Payments
+      summary: "A collection's status, by the client's reference"
+      operationId: collection
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: 5d2f8c1e-0b7a-4c4e-9a51-2c0e8d4b7f10
+          pattern: "[A-Za-z0-9-]{1,64}"
+        msisdn:
+          type: string
+          example: "+233241234567"
+          pattern: "\\+233[0-9]{9}"
+        amount:
+          type: number
+          example: 150.0
+          minimum: 0.01
+        currency:
+          type: string
+          example: GHS
+          pattern: GHS
+        note:
+          type: string
+          example: PayLink transfer
+          maxLength: 100
+          minLength: 0
+      required:
+      - amount
+      - currency
+      - msisdn
+      - reference
+    TransactionResponse:
+      type: object
+      properties:
+        financialTransactionId:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        kind:
+          type: string
+          enum:
+          - COLLECTION
+          - DISBURSEMENT
+        msisdn:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+        note:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - SUCCESSFUL
+          - FAILED
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        settledAt:
+          type: string
+          format: date-time
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

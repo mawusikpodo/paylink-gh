@@ -66,6 +66,17 @@ class AuthorizationServerIT extends IntegrationTest {
         assertThat(jwt.getHeaders()).containsEntry("alg", "RS256").containsKey("kid");
     }
 
+    /** #50: transfer-service asks for a token for the MoMo rail separately; it carries only that scope. */
+    @Test
+    void transferServiceGetsATokenForTheMomoRail() {
+        ResponseEntity<Map<String, Object>> response = token("transfer-service", TRANSFER_SECRET, "momo");
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        Jwt jwt = verifiedWithPublishedKeys((String) response.getBody().get("access_token"));
+        assertThat(jwt.getClaimAsStringList("scope")).containsExactly("momo");
+        assertThat(token("onboarding-service", ONBOARDING_SECRET, "momo").getStatusCode().value()).isEqualTo(400);
+    }
+
     /** #31: a partner's token says it is a partner, and carries only the partner scope. */
     @Test
     void aPartnerGetsATokenWithThePartnerRole() {
