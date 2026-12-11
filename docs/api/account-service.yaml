@@ -1,0 +1,295 @@
+openapi: 3.1.0
+info:
+  title: PayLink account-service
+  description: "Customers, GHS wallets and the double-entry ledger. Errors are RFC\
+    \ 7807 problem responses with a stable `code`."
+  version: v1
+tags:
+- name: Accounts
+  description: "Customers, wallets, balances and ledger history"
+- name: Postings (internal)
+  description: Called by transfer-service; not exposed through the gateway
+paths:
+  /internal/postings:
+    post:
+      tags:
+      - Postings (internal)
+      summary: Debit one account and credit another
+      description: "Idempotent on (transferId, postingType): a replay returns 200\
+        \ with replayed=true; the same key with different details returns 422 IDEMPOTENCY_KEY_REUSED."
+      operationId: post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostingRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PostingResponse"
+  /accounts:
+    post:
+      tags:
+      - Accounts
+      summary: Open a customer and their GHS wallet
+      operationId: open
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenAccountRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+  /accounts/{id}:
+    get:
+      tags:
+      - Accounts
+      summary: Get an account
+      operationId: get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+  /accounts/{id}/entries:
+    get:
+      tags:
+      - Accounts
+      summary: "List an account's ledger entries, newest first"
+      operationId: entries
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseLedgerEntryResponse"
+  /accounts/{id}/balance:
+    get:
+      tags:
+      - Accounts
+      summary: Get an account's available balance
+      operationId: balance
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+components:
+  schemas:
+    PostingRequest:
+      type: object
+      properties:
+        transferId:
+          type: string
+          format: uuid
+          description: The transfer this posting belongs to; with postingType it is
+            the idempotency key
+        postingType:
+          type: string
+          description: Defaults to TRANSFER
+          enum:
+          - TRANSFER
+          - REVERSAL
+        debitAccountId:
+          type: string
+          format: uuid
+        creditAccountId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          example: 150.0
+          minimum: 0.01
+      required:
+      - amount
+      - creditAccountId
+      - debitAccountId
+      - transferId
+    PostingResponse:
+      type: object
+      properties:
+        transferId:
+          type: string
+          format: uuid
+        postingType:
+          type: string
+          enum:
+          - TRANSFER
+          - REVERSAL
+        debitAccountId:
+          type: string
+          format: uuid
+        creditAccountId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        postedAt:
+          type: string
+          format: date-time
+        replayed:
+          type: boolean
+    OpenAccountRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: Ama Mensah
+          maxLength: 120
+          minLength: 0
+        phoneNumber:
+          type: string
+          description: Ghana number in international format
+          example: "+233241234567"
+          minLength: 1
+          pattern: "^\\+233[0-9]{9}$"
+      required:
+      - fullName
+      - phoneNumber
+    AccountResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - WALLET
+          - SYSTEM
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - FROZEN
+          - CLOSED
+        currency:
+          type: string
+        customer:
+          $ref: "#/components/schemas/CustomerResponse"
+        createdAt:
+          type: string
+          format: date-time
+    CustomerResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        phoneNumber:
+          type: string
+    LedgerEntryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        transferId:
+          type: string
+          format: uuid
+        postingType:
+          type: string
+          enum:
+          - TRANSFER
+          - REVERSAL
+        direction:
+          type: string
+          enum:
+          - DEBIT
+          - CREDIT
+        amount:
+          type: number
+        balanceAfter:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+    PageResponseLedgerEntryResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntryResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    BalanceResponse:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        currency:
+          type: string
+        availableBalance:
+          type: number
+        asOf:
+          type: string
+          format: date-time
