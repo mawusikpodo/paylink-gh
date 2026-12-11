@@ -1,0 +1,30 @@
+name: Bug
+description: Something is broken
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the correlation ID from the response header or logs if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: checkboxes
+    id: escaped
+    attributes:
+      label: Found after merge?
+      description: Used to count escaped defects per release.
+      options:
+        - label: This bug reached main or a release

@@ -1,0 +1,50 @@
+# PayLink GH
+
+Portfolio project for a bank Digital Development Engineer role: a mobile-money and
+funds-transfer platform built as Spring Boot microservices, with simulated GhIPSS and MoMo
+rails, a React web portal and a Kotlin Android app.
+
+- **Plan (source of truth for scope and phases):** https://claude.ai/artifact/8GsYq6zP2cdADEC3gcc132
+- **Where we are:** `docs/progress.md`. Read it at the start of a session; update it at the end.
+- **Results to record:** `docs/metrics.md` (before/after numbers become CV bullets).
+
+## Stack
+
+Java 21, Spring Boot 4.2, Spring Cloud 2026.0, Maven (use `./mvnw`), PostgreSQL 16 (one
+database per service), Redis 7.4, Kafka 4.3 (KRaft), Flyway, Testcontainers, JUnit 5,
+Resilience4j, springdoc-openapi. Later: Kubernetes (k3s), Helm, Argo CD, Prometheus/Grafana,
+React + TypeScript, Kotlin + Jetpack Compose.
+
+## Layout
+
+```
+pom.xml              parent: versions, BOMs, enforcer, JaCoCo
+libs/common/         shared error codes, correlation-ID support, DTOs
+services/            one Spring Boot app per service (added from Phase 1)
+simulators/          momo-simulator, ghipss-simulator (Phase 3)
+deploy/              docker-compose.yml, Postgres init, later Helm charts
+docs/                adr/, design/, runbooks/, postmortems/, retros/, api/, progress.md, metrics.md
+```
+
+## Commands
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d   # Postgres, Redis, Kafka, Kafka UI (localhost:8090)
+./mvnw verify                                      # build, tests, coverage report
+./mvnw -pl services/<name> spring-boot:run         # run one service
+```
+
+## Conventions
+
+- Money is `BigDecimal` in Java and `NUMERIC(19,2)` in SQL, never `double`. Currency is GHS.
+- Every schema change is a Flyway migration; never edit an applied migration.
+- Errors are RFC 7807 `ProblemDetail` responses carrying a `code` from `gh.paylink.common.ErrorCode`.
+- Validate every request DTO with Bean Validation; services trust nothing from the client.
+- A service only touches its own database. Cross-service data goes through REST or Kafka events.
+- Every endpoint is documented through springdoc; commit the generated spec to `docs/api/`.
+- Tests: unit tests for rules, Testcontainers for anything touching Postgres, Redis or Kafka.
+  No mocked database in integration tests.
+- Logs are structured JSON and carry `correlationId` (from Phase 2).
+- Work happens on branches through PRs using `.github/pull_request_template.md`. Non-trivial
+  features get a one-page note in `docs/design/` first; architecture decisions get an ADR.
+- Never commit secrets. Local values live in ignored `.env` files; `deploy/.env.example` shows the keys.
