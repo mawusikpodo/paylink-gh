@@ -126,8 +126,16 @@ CREATE TABLE idempotency_key (
    the same key waits on the primary key until the first commits (a 2-second `lock_timeout`, then
    `409` with `Retry-After: 1`), then finds the row.
 3. Found, same hash: return the transfer as it stands now, with the status code a new request would
-   get (`201` wallet, `202` rail) and `Idempotent-Replayed: true`.
+   get (`201` wallet, `202` rail, or the refusal of a `FAILED` one) and `Idempotent-Replayed: true`.
+   A wallet transfer still `PENDING` (its first request is running, or its outcome is unknown) is
+   `409 IDEMPOTENCY_KEY_IN_PROGRESS` with `Retry-After: 1`, its `transferId` and `Location`.
 4. Found, other hash: `422 IDEMPOTENCY_KEY_REUSED`.
+
+As built (#52): the key is looked up before anything else, so a retry is answered without asking
+account-service. Postgres reports the lock timeout as SQL state `55P03`, which Spring leaves
+uncategorised; transfer-service checks the state itself. An expired key that the hourly job has
+not deleted yet is deleted when its key is used again. The hash is of
+`{"amount","destination","narration","source","type"}` with sorted keys and two-decimal amounts.
 
 The response is not stored: the transfer is. A client that retries after a lost reply sees the
 transfer's current state, which is more useful than a copy of the first reply.

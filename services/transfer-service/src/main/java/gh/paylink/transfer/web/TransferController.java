@@ -7,14 +7,19 @@ import gh.paylink.transfer.client.AccountClient;
 import gh.paylink.transfer.domain.Transfer;
 import gh.paylink.transfer.domain.TransferStatus;
 import gh.paylink.transfer.domain.TransferType;
+import gh.paylink.transfer.idempotency.IdempotentRequest;
 import gh.paylink.transfer.service.TransferService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URI;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -22,6 +27,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,6 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class TransferController {
 
     public static final String TRANSFER_ID = "transferId";
+    public static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    public static final String IDEMPOTENT_REPLAYED = "Idempotent-Replayed";
 
     private final TransferService transfers;
     private final AccountClient accounts;
@@ -45,22 +53,56 @@ public class TransferController {
     @Operation(summary = "Send money from one wallet to another",
             description = "201 with a COMPLETED transfer. A refused transfer is stored as FAILED and returns "
                     + "the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with its transferId. "
-                    + "503 SERVICE_UNAVAILABLE means the outcome is not known yet: the transfer stays PENDING.")
-    public ResponseEntity<?> create(@Valid @RequestBody CreateTransferRequest request) {
+                    + "503 SERVICE_UNAVAILABLE means the outcome is not known yet: the transfer stays PENDING. "
+                    + "Send an Idempotency-Key to retry safely.")
+    public ResponseEntity<?> create(
+            @Parameter(description = "Your own UUID for this transfer. Sending the request again with the same key "
+                    + "never moves money twice: you get the first transfer as it stands now, marked "
+                    + "Idempotent-Replayed: true. The same key with a different request is 422 "
+                    + "IDEMPOTENCY_KEY_REUSED; while the first request is still running it is 409 "
+                    + "IDEMPOTENCY_KEY_IN_PROGRESS. Keys last 24 hours.",
+                    example = "8a4c2b1e-6f0d-4c3a-9b7e-2d5f1a0c9e84")
+            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable UUID idempotencyKey,
+            @Valid @RequestBody CreateTransferRequest request,
+            Authentication caller) {
+        IdempotentRequest key = idempotencyKey == null ? null : IdempotentRequest.walletTransfer(caller.getName(),
+                idempotencyKey, request.sourceAccountId(), request.destinationAccountId(), request.amount(),
+                request.narration());
+        // A retry gets its answer without asking account-service anything.
+        if (key != null) {
+            Optional<Transfer> earlier = transfers.replay(key);
+            if (earlier.isPresent()) {
+                return respond(earlier.get(), true);
+            }
+        }
         // Checked before anything is stored: a refused request leaves no transfer behind.
         if (!accounts.callerCanRead(request.sourceAccountId())) {
             throw new PayLinkException(ErrorCode.FORBIDDEN, "You can only send money from your own wallet");
         }
-        Transfer transfer = transfers.walletToWallet(request.sourceAccountId(), request.destinationAccountId(),
-                request.amount(), request.narration());
+        TransferService.Result result = transfers.walletToWallet(key, request.sourceAccountId(),
+                request.destinationAccountId(), request.amount(), request.narration());
+        return respond(result.transfer(), result.replayed());
+    }
+
+    private static ResponseEntity<?> respond(Transfer transfer, boolean replayed) {
         URI location = URI.create("/transfers/" + transfer.getId());
+        ResponseEntity.BodyBuilder response;
+        Object body;
         if (transfer.getStatus() == TransferStatus.FAILED) {
             ErrorCode code = transfer.getFailureReason();
             ProblemDetail problem = ApiExceptionHandler.problem(code, "Transfer " + transfer.getId() + " failed");
             problem.setProperty(TRANSFER_ID, transfer.getId());
-            return ResponseEntity.status(code.httpStatus()).location(location).body(problem);
+            response = ResponseEntity.status(code.httpStatus());
+            body = problem;
+        } else {
+            response = ResponseEntity.status(HttpStatus.CREATED);
+            body = TransferResponse.from(transfer);
         }
-        return ResponseEntity.created(location).body(TransferResponse.from(transfer));
+        response.location(location);
+        if (replayed) {
+            response.header(IDEMPOTENT_REPLAYED, "true");
+        }
+        return response.body(body);
     }
 
     @GetMapping("/{id}")

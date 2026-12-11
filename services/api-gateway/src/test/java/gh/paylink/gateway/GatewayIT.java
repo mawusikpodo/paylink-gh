@@ -69,6 +69,27 @@ class GatewayIT {
         assertThat(Services.balance(kofi)).isEqualByComparingTo("25.00");
     }
 
+    /** #52: the key reaches transfer-service and the replay marker comes back. */
+    @Test
+    void aRetriedTransferWithAKeyMovesMoneyOnceThroughTheGateway() throws Exception {
+        UUID login = UUID.randomUUID();
+        String customer = Services.TOKENS.customer(login);
+        UUID wallet = Services.wallet(login, "100.00");
+        UUID kofi = Services.wallet(UUID.randomUUID(), "0");
+        String key = UUID.randomUUID().toString();
+        String body = """
+                {"sourceAccountId": "%s", "destinationAccountId": "%s", "amount": 25.00}""".formatted(wallet, kofi);
+
+        HttpResponse<String> first = send(withKey(post("/api/v1/transfers", customer, body), key));
+        HttpResponse<String> retry = send(withKey(post("/api/v1/transfers", customer, body), key));
+
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
+        assertThat(retry.statusCode()).as(retry.body()).isEqualTo(201);
+        assertThat(retry.headers().firstValue("Idempotent-Replayed")).contains("true");
+        assertThat(retry.headers().firstValue("Location")).isEqualTo(first.headers().firstValue("Location"));
+        assertThat(Services.balance(kofi)).isEqualByComparingTo("25.00");
+    }
+
     @Test
     void theServicesOwnRulesStillApplyBehindTheGateway() throws Exception {
         UUID wallet = Services.wallet(UUID.randomUUID(), "10.00");
@@ -178,7 +199,7 @@ class GatewayIT {
         assertThat(allowed.statusCode()).isEqualTo(200);
         assertThat(allowed.headers().firstValue("Access-Control-Allow-Origin")).contains(WEB_ORIGIN);
         assertThat(allowed.headers().firstValue("Access-Control-Allow-Headers")).get().asString()
-                .containsIgnoringCase("authorization");
+                .containsIgnoringCase("authorization").containsIgnoringCase("idempotency-key");
 
         HttpResponse<String> refused = send(preflight("https://evil.example"));
         assertThat(refused.statusCode()).isEqualTo(403);
@@ -212,7 +233,7 @@ class GatewayIT {
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
                 .header("Origin", origin)
                 .header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "authorization,content-type")
+                .header("Access-Control-Request-Headers", "authorization,content-type,idempotency-key")
                 .build();
     }
 
@@ -222,6 +243,10 @@ class GatewayIT {
             request.header("Authorization", "Bearer " + token);
         }
         return request.build();
+    }
+
+    private static HttpRequest withKey(HttpRequest request, String key) {
+        return HttpRequest.newBuilder(request, (name, value) -> true).header("Idempotency-Key", key).build();
     }
 
     private HttpRequest post(String path, String token, String json) {

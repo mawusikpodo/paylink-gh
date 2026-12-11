@@ -49,6 +49,12 @@ paylink:
     url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
     connect-timeout: 2s
     read-timeout: 5s
+  # #52: Idempotency-Key on POST /transfers.
+  idempotency:
+    ttl: 24h
+    # A second request with a key that another request holds waits this long, then gets 409.
+    lock-timeout: 2s
+    cleanup-interval: 1h
 
 logging:
   structured:

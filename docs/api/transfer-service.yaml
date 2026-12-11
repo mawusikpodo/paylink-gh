@@ -56,8 +56,23 @@ paths:
       description: "201 with a COMPLETED transfer. A refused transfer is stored as\
         \ FAILED and returns the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with\
         \ its transferId. 503 SERVICE_UNAVAILABLE means the outcome is not known yet:\
-        \ the transfer stays PENDING."
+        \ the transfer stays PENDING. Send an Idempotency-Key to retry safely."
       operationId: create
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: "Your own UUID for this transfer. Sending the request again with\
+          \ the same key never moves money twice: you get the first transfer as it\
+          \ stands now, marked Idempotent-Replayed: true. The same key with a different\
+          \ request is 422 IDEMPOTENCY_KEY_REUSED; while the first request is still\
+          \ running it is 409 IDEMPOTENCY_KEY_IN_PROGRESS. Keys last 24 hours."
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          format: uuid
+        example: 8a4c2b1e-6f0d-4c3a-9b7e-2d5f1a0c9e84
       requestBody:
         content:
           application/json:
@@ -183,6 +198,7 @@ components:
           - SIGNUP_ALREADY_COMPLETED
           - ONBOARDING_STEP_NOT_ALLOWED
           - IDENTITY_ALREADY_REGISTERED
+          - IDEMPOTENCY_KEY_IN_PROGRESS
           - OTP_EXPIRED
           - IDEMPOTENCY_KEY_REUSED
           - INSUFFICIENT_FUNDS
