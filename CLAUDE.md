@@ -31,7 +31,8 @@ docs/                adr/, design/, runbooks/, postmortems/, retros/, api/, prog
 ```bash
 docker compose -f deploy/docker-compose.yml up -d   # Postgres, Redis, Kafka, Kafka UI (localhost:8090)
 ./mvnw verify                                      # build, unit (*Test) + integration (*IT) tests, coverage
-./mvnw -pl services/<name> spring-boot:run         # run one service
+./mvnw -pl services/<name> spring-boot:run         # run one service (after ./mvnw install -DskipTests,
+                                                   # or -pl uses a stale paylink-common from ~/.m2)
 ```
 
 ## Conventions
@@ -46,6 +47,9 @@ docker compose -f deploy/docker-compose.yml up -d   # Postgres, Redis, Kafka, Ka
   Redis or Kafka (`*IT`, failsafe). No mocked database in integration tests.
 - Business errors throw `gh.paylink.common.PayLinkException(ErrorCode, detail)`; the shared
   `ApiExceptionHandler` (auto-configured from `libs/common`) renders them. The detail is shown to clients.
+- A service that calls another is integration-tested against the real one, running from its jar
+  in a container (see `services/transfer-service/src/test/.../Containers.java`); build order in
+  the parent POM matters.
 - Each service's `*ApiIT` regenerates `docs/api/<service>.yaml`; commit it, CI checks it.
 - Logs are structured JSON and carry `correlationId` (from Phase 2).
 - Work happens on branches through PRs using `.github/pull_request_template.md`. Non-trivial

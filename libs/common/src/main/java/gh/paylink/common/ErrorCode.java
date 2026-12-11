@@ -20,6 +20,7 @@ public enum ErrorCode {
     INSUFFICIENT_FUNDS(422, "The source account has insufficient funds"),
     RATE_LIMITED(429, "Too many requests"),
     RAIL_UNAVAILABLE(503, "The payment rail is temporarily unavailable"),
+    SERVICE_UNAVAILABLE(503, "A PayLink service is temporarily unavailable"),
     INTERNAL_ERROR(500, "An unexpected error occurred");
 
     private final int httpStatus;

@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 1: core banking services (weeks 2 to 4). account-service done on branch
-`feature/phase1-account-service`; transfer-service next.
+Phase 1: core banking services (weeks 2 to 4). account-service merged (PR #15); transfer-service
+done on branch `feature/phase1-transfer-service`, PR pending. With it, the Phase 1 code is complete.
 
 ## Done
 
@@ -29,24 +29,37 @@ Phase 1: core banking services (weeks 2 to 4). account-service done on branch
   46 tests (25 unit, 21 Testcontainers), including the Phase 1 gate: 100 parallel transfers keep the
   total constant, no negative wallets. Line coverage: account-service 93%, common 89%
 - 2026-12-11: Failsafe runs `*IT` classes; CI fails if `docs/api` differs from the generated spec
+- 2026-12-11: PR #15 (account-service) merged, CI green
+- 2026-12-11: transfer-service: `transfer` table, `TransferStatus` state machine (every one of the
+  36 status pairs tested), REST client to account-service (2 s connect / 5 s read), `POST /transfers`,
+  `GET /transfers/{id}`, `GET /transfers?accountId=`. Refusals store `FAILED` with the reason;
+  timeouts leave the transfer `PENDING` (503 `SERVICE_UNAVAILABLE`) because the debit may still land.
+  Integration tests run the real account-service jar in a container: the two-wallet transfer, refusals,
+  100 parallel transfers end to end, and a paused account-service that shows a "timed out" debit
+  landing later. 56 new tests; the whole build is 111. Spec in `docs/api/transfer-service.yaml`
 
 ## Next
 
-- [ ] Push `feature/phase1-account-service` and open the PR; merge when CI is green
-- [ ] transfer-service: `transfer` table, `TransferStatus` state machine with a test per
-      transition, REST client to `POST /internal/postings`, endpoints, Testcontainers test
-      (two wallets, transfer, assert both balances) across both services
+- [ ] Open the transfer-service PR; merge when CI is green
+- [ ] Phase 1 gate review: tick the Phase 1 tasks in the plan, write the sprint retro in `docs/retros/`
 - [ ] Create the GitHub Projects board (Backlog, Sprint, In progress, Review, Done)
 - [ ] Write the Phase 1 stories on the board with estimates
 
 ## Open decisions
 
-- How transfer-service's integration test runs account-service: real app in a container,
-  or WireMock for the posting API plus a contract test (Spring Cloud Contract is planned for Phase 4).
+- Decided 2026-12-11: transfer-service integration tests run the real account-service jar in a
+  container (eclipse-temurin:21-jre) on a Testcontainers network with Postgres. WireMock and contract
+  tests come in Phase 4. Cost: about 20 s per run to boot account-service; the first run also pulls
+  the JRE image.
+- Open: settling `PENDING` transfers after a timeout (retry the idempotent posting, then
+  `COMPLETED` or `FAILED`) is Phase 3 work. Until then they stay `PENDING`.
 
 ## Notes
 
 - The system `java` on this machine is 17. Use JDK 21:
   `export JAVA_HOME=~/.sdkman/candidates/java/21.0.13.1+2-tem` (or `sdk use java 21.0.13.1+2-tem`).
-- The smoke test left one wallet (+233241234567) in the local `account_db`. Harmless; wipe with
+- Running one module with `-pl` uses `paylink-common` from `~/.m2`, which may be stale. Add `-am`,
+  or run `./mvnw install -DskipTests` once after changing `libs/common`.
+- The smoke tests left three wallets (+233241234567, +233201112233, +233209998877) and a few
+  transfers in the local databases. Harmless; wipe with
   `docker compose -f deploy/docker-compose.yml down -v` if wanted.

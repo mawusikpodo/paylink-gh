@@ -1,0 +1,188 @@
+openapi: 3.1.0
+info:
+  title: PayLink transfer-service
+  description: Wallet-to-wallet transfers and their status. Errors are RFC 7807 problem
+    responses with a stable `code`.
+  version: v1
+tags:
+- name: Transfers
+  description: Send money and follow its status
+paths:
+  /transfers:
+    get:
+      tags:
+      - Transfers
+      summary: "List transfers into or out of an account, newest first"
+      operationId: list
+      parameters:
+      - name: accountId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseTransferResponse"
+    post:
+      tags:
+      - Transfers
+      summary: Send money from one wallet to another
+      description: "201 with a COMPLETED transfer. A refused transfer is stored as\
+        \ FAILED and returns the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with\
+        \ its transferId. 503 SERVICE_UNAVAILABLE means the outcome is not known yet:\
+        \ the transfer stays PENDING."
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTransferRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+  /transfers/{id}:
+    get:
+      tags:
+      - Transfers
+      summary: Get a transfer
+      operationId: get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+components:
+  schemas:
+    CreateTransferRequest:
+      type: object
+      properties:
+        sourceAccountId:
+          type: string
+          format: uuid
+        destinationAccountId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          example: 150.0
+          minimum: 0.01
+        narration:
+          type: string
+          example: Rent for December
+          maxLength: 100
+          minLength: 0
+      required:
+      - amount
+      - destinationAccountId
+      - sourceAccountId
+    PageResponseTransferResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    TransferResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceAccountId:
+          type: string
+          format: uuid
+        destination:
+          type: string
+        type:
+          type: string
+          enum:
+          - WALLET
+          - BANK
+          - MOMO
+        amount:
+          type: number
+        currency:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - DEBITED
+          - SENT
+          - COMPLETED
+          - FAILED
+          - REVERSED
+        failureReason:
+          type: string
+          enum:
+          - VALIDATION_FAILED
+          - UNAUTHENTICATED
+          - FORBIDDEN
+          - RESOURCE_NOT_FOUND
+          - REQUEST_NOT_SUPPORTED
+          - ACCOUNT_NOT_FOUND
+          - TRANSFER_NOT_FOUND
+          - ACCOUNT_NOT_ACTIVE
+          - CUSTOMER_ALREADY_EXISTS
+          - IDEMPOTENCY_KEY_REUSED
+          - INSUFFICIENT_FUNDS
+          - RATE_LIMITED
+          - RAIL_UNAVAILABLE
+          - SERVICE_UNAVAILABLE
+          - INTERNAL_ERROR
+        narration:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
