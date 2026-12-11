@@ -1,7 +1,8 @@
 # Retro: Phase 1, core banking services
 
 - **Dates:** 2026-12-11 (planned weeks 2 to 4)
-- **Delivered:** account-service (PR #15) and transfer-service (PR #16), both merged with CI green
+- **Delivered:** 12 of 12 stories (#2 to #13, 39 points) on the PayLink GH board, through
+  account-service (PR #15), transfer-service (PR #16) and a gap-closing PR, all with CI green
 
 ## Goal and result
 
@@ -12,7 +13,8 @@
 | Every transfer transition tested | Met: all 36 status pairs | `TransferStatusTest` |
 | ADR 002: double-entry ledger | Written | `docs/adr/002-double-entry-ledger.md` |
 
-111 tests in the build (71 unit, 40 integration). Line coverage: account-service 93%, common 89%.
+118 tests in the build (79 unit, 39 integration). Line coverage: account-service 93%, common 89%
+(measured before the gap-closing PR).
 
 ## What went well
 
@@ -35,6 +37,11 @@
   the fix (`install` first, or `-am`) is now in the README and CLAUDE.md.
 - **Cold CI and first runs** pull the Java runtime image; transfer-service tests take ~20 s warm.
 
+- **Stories drifted from the code.** PRs #15 and #16 left `Closes #` blank, so all 12 stories sat
+  open in Backlog after the work merged. Checking them against their acceptance criteria found
+  two real gaps: #4 asked for controller slice and repository tests, and #11 asked for the result in
+  `docs/metrics.md`. A follow-up PR closed both.
+
 ## Deliberately left for later
 
 - History uses OFFSET paging and has no `(account_id, created_at)` index: Phase 7 measures and fixes it.
@@ -43,9 +50,9 @@
 
 ## Changes for Phase 2
 
-- Create the GitHub Projects board and write Phase 2 stories with estimates **before** coding, so the
-  "sprint items delivered on time" metric has data. Phase 1 has none.
-- Link each PR to its story issue (`Closes #`).
+- Read the story's acceptance criteria before starting it, not after merging.
+- Every PR names its stories with `Closes #…`, so merging moves them to Done.
+- Write the Phase 2 stories with estimates on the board before coding.
 - Keep one PR per service or concern, with a design note first.
 
 ## Your notes

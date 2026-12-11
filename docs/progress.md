@@ -36,14 +36,20 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
   timeouts leave the transfer `PENDING` (503 `SERVICE_UNAVAILABLE`) because the debit may still land.
   Integration tests run the real account-service jar in a container: the two-wallet transfer, refusals,
   100 parallel transfers end to end, and a paused account-service that shows a "timed out" debit
-  landing later. 56 new tests; the whole build is 111. Spec in `docs/api/transfer-service.yaml`
+  landing later. 56 new tests; the whole build is 102. Spec in `docs/api/transfer-service.yaml`
 - 2026-12-11: PR #16 (transfer-service) merged, CI green. Phase 1 tasks and gate ticked in the plan;
   retro in `docs/retros/phase1.md`
+- 2026-12-11: Phase 1 stories checked against their acceptance criteria. Gaps closed: controller
+  slice test (`AccountControllerTest`) and JPA repository test on Postgres (`RepositoryIT`) for #4,
+  parallel-transfer result in `docs/metrics.md` for #11. `@WebMvcTest` slices now load the shared
+  error handler. Build: 118 tests (79 unit, 39 integration). Corrected earlier notes that said 111
+  tests and that Phase 1 had no board
 
 ## Next
 
 - [ ] Add your own notes to `docs/retros/phase1.md`
-- [ ] Create the GitHub Projects board and the Phase 2 stories with estimates (retro action)
+- [ ] Merge the gap-closing PR; it closes stories #2 to #13
+- [ ] Write the Phase 2 stories with estimates on the PayLink GH board (project #2), Phase field = 2
 - [ ] Phase 2 design note in `docs/design/`, then auth-service
 - [ ] Create the GitHub Projects board (Backlog, Sprint, In progress, Review, Done)
 - [ ] Write the Phase 1 stories on the board with estimates
@@ -58,6 +64,9 @@ auth-service, onboarding-service, the API gateway and correlation IDs.
   `COMPLETED` or `FAILED`) is Phase 3 work. Until then they stay `PENDING`.
 
 ## Notes
+
+- Board: https://github.com/users/mawusikpodo/projects/2 (Status: Backlog, Sprint, In progress,
+  Review, Done; fields Phase and Estimate). Phase 1 stories are #2 to #13.
 
 - The system `java` on this machine is 17. Use JDK 21:
   `export JAVA_HOME=~/.sdkman/candidates/java/21.0.13.1+2-tem` (or `sdk use java 21.0.13.1+2-tem`).
