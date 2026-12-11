@@ -30,6 +30,7 @@ docs/                adr/, design/, runbooks/, postmortems/, retros/, api/, prog
 
 ```bash
 docker compose -f deploy/docker-compose.yml up -d   # Postgres, Redis, Kafka, Kafka UI (localhost:8090)
+deploy/scripts/dev-secrets.sh                      # once: auth signing key + client secrets (ignored files)
 ./mvnw verify                                      # build, unit (*Test) + integration (*IT) tests, coverage
 ./mvnw -pl services/<name> spring-boot:run         # run one service (after ./mvnw install -DskipTests,
                                                    # or -pl uses a stale paylink-common from ~/.m2)
