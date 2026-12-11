@@ -1,0 +1,55 @@
+name: Developer portal
+
+# #32: builds docs/portal from the committed OpenAPI specs. Pull requests only build it (so a broken
+# spec or page fails the check); pushes to main also publish it to GitHub Pages.
+on:
+  pull_request:
+    branches: [main]
+    paths: [docs/api/**, docs/portal/**, libs/common/src/main/java/gh/paylink/common/ErrorCode.java, .github/workflows/portal.yml]
+  push:
+    branches: [main]
+    paths: [docs/api/**, docs/portal/**, libs/common/src/main/java/gh/paylink/common/ErrorCode.java, .github/workflows/portal.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build portal
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Build (Redoc pages and the guide)
+        run: node docs/portal/build.mjs site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: deployment
+        uses: actions/deploy-pages@v5
