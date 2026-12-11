@@ -47,9 +47,21 @@ class CorrelationIdInterceptorTest {
         server.verify();
     }
 
+    /** The gateway's proxy copies the client's raw header; the checked ID in MDC must replace it. */
     @Test
-    void keepsAnIdTheCallerSetExplicitly() {
+    void theRequestsIdReplacesAnyCopiedHeader() {
         MDC.put(CorrelationId.MDC_KEY, "from-mdc");
+        server.expect(requestTo("http://other-service/things"))
+                .andExpect(header(CorrelationId.HEADER, "from-mdc"))
+                .andRespond(withSuccess());
+
+        client.get().uri("/things").header(CorrelationId.HEADER, "not safe {\"x\":1}").retrieve().toBodilessEntity();
+
+        server.verify();
+    }
+
+    @Test
+    void outsideARequestAnExplicitIdIsKept() {
         server.expect(requestTo("http://other-service/things"))
                 .andExpect(header(CorrelationId.HEADER, "explicit"))
                 .andRespond(withSuccess());

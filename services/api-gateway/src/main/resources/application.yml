@@ -1,0 +1,68 @@
+server:
+  port: ${SERVER_PORT:8080}
+  # Localhost in development; containers set SERVER_ADDRESS=0.0.0.0.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: api-gateway
+  http:
+    clients:
+      connect-timeout: 2s
+      # Longer than transfer-service's 5 s wait on account-service, so its 503 reaches the client.
+      read-timeout: 10s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${PAYLINK_AUTH_JWKS_URI:http://localhost:9000/oauth2/jwks}
+          issuer-uri: ${PAYLINK_AUTH_ISSUER:http://localhost:9000}
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          # Version 1 of the public API. Services keep unversioned paths; /api/v1 is stripped, and
+          # Location headers get it back. /internal/** has no route, so it is 404 here. The service's
+          # X-Correlation-Id is dropped: the gateway's filter already put the same ID on the response.
+          routes:
+            - id: accounts-v1
+              uri: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/accounts,/api/v1/accounts/**
+              filters:
+                - StripPrefix=2
+                - RewriteResponseHeader=Location, ^/, /api/v1/
+                - RemoveResponseHeader=X-Correlation-Id
+            - id: transfers-v1
+              uri: ${TRANSFER_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/transfers,/api/v1/transfers/**
+              filters:
+                - StripPrefix=2
+                - RewriteResponseHeader=Location, ^/, /api/v1/
+                - RemoveResponseHeader=X-Correlation-Id
+            - id: onboarding-v1
+              uri: ${ONBOARDING_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/onboarding,/api/v1/onboarding/**
+              filters:
+                - StripPrefix=2
+                - RewriteResponseHeader=Location, ^/, /api/v1/
+                - RemoveResponseHeader=X-Correlation-Id
+
+paylink:
+  gateway:
+    cors:
+      allowed-origins: ${PAYLINK_WEB_ORIGIN:http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  structured:
+    format:
+      # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
+      console: ${LOG_FORMAT:logstash}

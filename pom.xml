@@ -24,10 +24,11 @@
         <module>services/account-service</module>
         <!-- After auth-service and account-service: its integration tests run both jars. -->
         <module>services/transfer-service</module>
+        <!-- Last: its integration tests run auth-service, account-service and transfer-service jars. -->
+        <module>services/api-gateway</module>
         <!-- Added phase by phase:
         <module>services/onboarding-service</module>
         <module>services/notification-service</module>
-        <module>services/api-gateway</module>
         <module>simulators/momo-simulator</module>
         <module>simulators/ghipss-simulator</module>
         -->
