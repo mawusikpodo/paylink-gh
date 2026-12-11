@@ -1,0 +1,23 @@
+# Developer portal build (#32): see .github/workflows/portal.yml and docs/portal/README.md.
+plugins:
+  - ./plugins/paylink.js
+
+apis:
+  accounts:
+    root: ../api/account-service.yaml
+    decorators:
+      paylink/gateway-server: on
+      paylink/drop-internal: on
+      remove-unused-components: on
+  transfers:
+    root: ../api/transfer-service.yaml
+    decorators:
+      paylink/gateway-server: on
+      paylink/drop-internal: on
+      remove-unused-components: on
+  onboarding:
+    root: ../api/onboarding-service.yaml
+    decorators:
+      paylink/gateway-server: on
+      paylink/drop-internal: on
+      remove-unused-components: on

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PayLink GH developer portal</title>
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>PayLink GH developer portal</h1>
+    <p class="lead">
+      APIs for GHS wallets, wallet-to-wallet transfers and customer onboarding. Every call goes
+      through one gateway, under <code>/api/v1</code>, with a bearer token from PayLink's
+      authorization server. PayLink GH is a portfolio project: the rails are simulated and
+      there is no hosted environment, so the examples use a local stack.
+    </p>
+    <nav class="toc">
+      <a href="#apis">APIs</a>
+      <a href="#tokens">Getting a token</a>
+      <a href="#examples">Example requests</a>
+      <a href="#errors">Errors</a>
+      <a href="#limits">Limits</a>
+      <a href="#versions">Versions</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h2 id="apis">APIs</h2>
+  <p>Base URL: <code>http://localhost:8080/api/v1</code> (the api-gateway running locally).</p>
+  <div class="apis">
+    <a class="api" href="accounts.html">
+      <strong>Accounts</strong>
+      <span>Wallets, balances, ledger history, and the name enquiry partners use.</span>
+    </a>
+    <a class="api" href="transfers.html">
+      <strong>Transfers</strong>
+      <span>Send GHS between wallets and follow a transfer's status.</span>
+    </a>
+    <a class="api" href="onboarding.html">
+      <strong>Onboarding</strong>
+      <span>Sign-up with a one-time code, KYC, and the admin review that opens the wallet.</span>
+    </a>
+  </div>
+
+  <h2 id="tokens">Getting a token</h2>
+  <p>
+    The authorization server is auth-service (<code>http://localhost:9000</code> locally). Access
+    tokens are signed JWTs that last 15 minutes. Send them as <code>Authorization: Bearer &lt;token&gt;</code>.
+    Which way you get one depends on who you are:
+  </p>
+  <table>
+    <thead><tr><th>Caller</th><th>Grant</th><th>What the token allows</th></tr></thead>
+    <tbody>
+      <tr><td>Partner (a merchant or payment company)</td><td>Client Credentials</td>
+        <td>Role <code>PARTNER</code>, scope <code>accounts.lookup</code>: the name enquiry only, under a per-partner quota</td></tr>
+      <tr><td>Customer, through the PayLink web or mobile app</td><td>Authorization Code with PKCE</td>
+        <td>Role <code>CUSTOMER</code>: their own wallets and transfers, and their onboarding</td></tr>
+      <tr><td>PayLink operations staff</td><td>Authorization Code with PKCE</td>
+        <td>Role <code>ADMIN</code>: any account, and the KYC review queue</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Partners: Client Credentials</h3>
+  <p>
+    PayLink gives each partner a client id and a secret. Exchange them for a token, and fetch a new
+    one when it expires: there is no refresh token. Locally, <code>deploy/scripts/dev-secrets.sh</code>
+    creates the secret of the <code>demo-partner</code> client in <code>deploy/.env</code>.
+  </p>
+  <pre><code>curl -s -u "demo-partner:$DEMO_PARTNER_CLIENT_SECRET" \
+  -d grant_type=client_credentials \
+  -d scope=accounts.lookup \
+  http://localhost:9000/oauth2/token</code></pre>
+  <pre><code>{
+  "access_token": "eyJraWQiOi...",
+  "scope": "accounts.lookup",
+  "token_type": "Bearer",
+  "expires_in": 899
+}</code></pre>
+
+  <h3>Customers and staff: Authorization Code with PKCE</h3>
+  <p>
+    Apps sign people in through the browser; a person's password never passes through the app.
+    The client is <code>paylink-web</code>, a public client: it has no secret, so PKCE is required.
+  </p>
+  <ol>
+    <li>Create a random <code>code_verifier</code> and its SHA-256 <code>code_challenge</code>.</li>
+    <li>Send the browser to <code>/oauth2/authorize?response_type=code&amp;client_id=paylink-web&amp;scope=openid%20profile&amp;redirect_uri=…&amp;code_challenge=…&amp;code_challenge_method=S256</code>.
+      The person signs in with their phone number and password.</li>
+    <li>Exchange the returned <code>code</code> and the <code>code_verifier</code> at <code>/oauth2/token</code>
+      for an access token, an ID token and a refresh token.</li>
+    <li>Refresh before the access token expires. Each refresh token works once and comes back new
+      (rotation); a sign-in lasts at most 8 hours.</li>
+  </ol>
+  <p>
+    Discovery: <code>http://localhost:9000/.well-known/openid-configuration</code>. Keys:
+    <code>/oauth2/jwks</code>.
+  </p>
+
+  <h2 id="examples">Example requests</h2>
+
+  <h3>Partner: confirm who holds a wallet before paying it</h3>
+  <pre><code>curl -s -H "Authorization: Bearer $PARTNER_TOKEN" \
+  http://localhost:8080/api/v1/accounts/3f6c1a52-8e0b-4d7a-9a51-2c0e8d4b7f10/holder</code></pre>
+  <pre><code>{
+  "accountId": "3f6c1a52-8e0b-4d7a-9a51-2c0e8d4b7f10",
+  "holderName": "Ama M.",
+  "status": "ACTIVE",
+  "currency": "GHS"
+}</code></pre>
+  <p>
+    Only the first name and last initial are returned, never the phone number or balance. An
+    unknown wallet is 404 <code>ACCOUNT_NOT_FOUND</code>. Any other path with a partner token is 403.
+  </p>
+
+  <h3>New customer: sign up, confirm the phone, submit KYC</h3>
+  <p>The first two calls need no token: the customer has no login yet.</p>
+  <pre><code>curl -s -H "Content-Type: application/json" \
+  -d '{"fullName": "Ama Mensah", "phoneNumber": "+233241234567"}' \
+  http://localhost:8080/api/v1/onboarding/signups
+# 202 {"signupId": "9765f7aa-…", "codeExpiresAt": "…"}; a 6-digit code goes to the phone
+
+curl -s -H "Content-Type: application/json" \
+  -d '{"code": "042917", "password": "a-long-passphrase"}' \
+  http://localhost:8080/api/v1/onboarding/signups/9765f7aa-…/verify
+# 201 {"signupId": "…", "userId": "…", "status": "PHONE_VERIFIED"}: the customer can now sign in</code></pre>
+  <p>After signing in, the customer sends their KYC details. An admin reviews them; approval opens the wallet.</p>
+  <pre><code>curl -s -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -F ghanaCardNumber=GHA-123456789-0 \
+  -F dateOfBirth=1994-03-21 \
+  -F selfie=@selfie.jpg \
+  http://localhost:8080/api/v1/onboarding/kyc
+
+curl -s -H "Authorization: Bearer $CUSTOMER_TOKEN" http://localhost:8080/api/v1/onboarding/me
+# {"status": "APPROVED", "walletId": "3f6c1a52-…", …} once approved</code></pre>
+
+  <h3>Customer: send money</h3>
+  <pre><code>curl -s -i -H "Authorization: Bearer $CUSTOMER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"sourceAccountId": "3f6c1a52-…", "destinationAccountId": "b0e4d8c1-…",
+       "amount": 150.00, "narration": "Rent for December"}' \
+  http://localhost:8080/api/v1/transfers</code></pre>
+  <pre><code>HTTP/1.1 201
+Location: /api/v1/transfers/5d2f…
+X-Correlation-Id: 6b1f0c9e-…
+X-RateLimit-Remaining: 9
+
+{"id": "5d2f…", "type": "WALLET", "amount": 150.00, "currency": "GHS",
+ "status": "COMPLETED", "narration": "Rent for December", …}</code></pre>
+  <p>
+    Amounts are decimal GHS with at most two places. The source must be one of the caller's own
+    wallets. A refused transfer is still recorded: follow its <code>Location</code> to see why it
+    failed.
+  </p>
+
+  <h2 id="errors">Errors</h2>
+  <p>
+    Every error is an <a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457</a> problem response
+    (<code>application/problem+json</code>) with a stable <code>code</code>. Branch on
+    <code>code</code>, not on the wording of <code>title</code> or <code>detail</code>. Invalid
+    requests also list every failing field.
+  </p>
+  <pre><code>HTTP/1.1 400
+Content-Type: application/problem+json
+
+{
+  "type": "about:blank",
+  "title": "The request is invalid",
+  "status": 400,
+  "detail": "One or more fields are invalid",
+  "code": "VALIDATION_FAILED",
+  "errors": [{"field": "amount", "message": "must be greater than or equal to 0.01"}]
+}</code></pre>
+  <p>
+    Every response carries <code>X-Correlation-Id</code>. Send your own (letters, digits and
+    <code>-</code>, up to 64 characters) to follow a request through PayLink, and quote it
+    when you report a problem.
+  </p>
+  <table>
+    <thead><tr><th>code</th><th>HTTP</th><th>Meaning</th></tr></thead>
+    <tbody>
+<!-- ERROR_CODES -->
+    </tbody>
+  </table>
+  <p>Only <code>429</code> and <code>503</code> are worth retrying, after the <code>Retry-After</code> seconds when given.</p>
+
+  <h2 id="limits">Limits</h2>
+  <table>
+    <thead><tr><th>Who</th><th>Limit</th><th>Headers</th></tr></thead>
+    <tbody>
+      <tr><td>Customer sending money</td><td>10 transfer requests a minute</td>
+        <td><code>X-RateLimit-Remaining</code>; on 429, <code>Retry-After</code></td></tr>
+      <tr><td>Partner</td><td>A per-partner quota a minute (60 unless agreed otherwise)</td>
+        <td><code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>; on 429, <code>Retry-After</code></td></tr>
+      <tr><td>Sign-up</td><td>One code a minute and five a day per phone number</td>
+        <td>On 429, <code>Retry-After</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="versions">Versions</h2>
+  <p>
+    The version is in the path: <code>/api/v1</code>. Changes that could break a client get a new
+    version, announced at least six months ahead. Deprecated endpoints answer with
+    <code>Deprecation</code>, <code>Sunset</code> and <code>Link</code> headers. See the
+    <a href="https://github.com/mawusikpodo/paylink-gh/blob/main/docs/api/deprecation-policy.md">deprecation policy</a>
+    and the <a href="https://github.com/mawusikpodo/paylink-gh/blob/main/docs/api/changelog.md">changelog</a>.
+  </p>
+
+  <footer>
+    Built from the OpenAPI specs in
+    <a href="https://github.com/mawusikpodo/paylink-gh/tree/main/docs/api"><code>docs/api</code></a>,
+    which the services' tests regenerate on every build.
+  </footer>
+</main>
+</body>
+</html>
