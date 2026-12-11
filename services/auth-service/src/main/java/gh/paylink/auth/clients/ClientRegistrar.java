@@ -2,6 +2,7 @@ package gh.paylink.auth.clients;
 
 import gh.paylink.auth.config.AuthProperties;
 import gh.paylink.auth.config.AuthProperties.ServiceClient;
+import gh.paylink.auth.config.AuthProperties.PartnerClient;
 import gh.paylink.auth.config.AuthProperties.WebClient;
 import java.net.URI;
 import java.time.Duration;
@@ -51,6 +52,16 @@ public class ClientRegistrar implements InitializingBean {
                     passwordEncoder.encode(entry.getValue().secret()), properties.accessTokenTtl()));
             log.info("Service client {} registered with scopes {}", clientId, entry.getValue().scopes());
         }
+        for (Map.Entry<String, PartnerClient> entry : properties.partners().entrySet()) {
+            String clientId = entry.getKey();
+            if (!entry.getValue().enabled()) {
+                log.info("Partner client {} not registered: no secret set", clientId);
+                continue;
+            }
+            clients.save(partnerClient(idFor(clientId), clientId, entry.getValue(),
+                    passwordEncoder.encode(entry.getValue().secret()), properties.accessTokenTtl()));
+            log.info("Partner client {} registered with scopes {}", clientId, entry.getValue().scopes());
+        }
         WebClient web = properties.webClient();
         clients.save(webClient(idFor(web.clientId()), web, properties.accessTokenTtl(), properties.refreshTokenTtl()));
         log.info("Web client {} registered for redirect URIs {}", web.clientId(), web.redirectUris());
@@ -64,13 +75,25 @@ public class ClientRegistrar implements InitializingBean {
     /** A confidential client that may only use Client Credentials, with HTTP Basic authentication. */
     static RegisteredClient serviceClient(String id, String clientId, ServiceClient client,
                                           String encodedSecret, Duration accessTokenTtl) {
+        return credentialsClient(id, clientId, client.scopes(), encodedSecret, accessTokenTtl, ClientType.SERVICE);
+    }
+
+    /** Like a service client, but marked as a partner, so its tokens carry {@code roles: [PARTNER]}. */
+    static RegisteredClient partnerClient(String id, String clientId, PartnerClient client,
+                                          String encodedSecret, Duration accessTokenTtl) {
+        return credentialsClient(id, clientId, client.scopes(), encodedSecret, accessTokenTtl, ClientType.PARTNER);
+    }
+
+    private static RegisteredClient credentialsClient(String id, String clientId, java.util.Set<String> scopeSet,
+                                                      String encodedSecret, Duration accessTokenTtl, ClientType type) {
         return RegisteredClient.withId(id)
                 .clientId(clientId)
                 .clientName(clientId)
                 .clientSecret(encodedSecret)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
-                .scopes(scopes -> scopes.addAll(client.scopes()))
+                .scopes(scopes -> scopes.addAll(scopeSet))
+                .clientSettings(ClientSettings.builder().setting(ClientType.SETTING, type.name()).build())
                 .tokenSettings(TokenSettings.builder()
                         .accessTokenFormat(OAuth2TokenFormat.SELF_CONTAINED)
                         .accessTokenTimeToLive(accessTokenTtl)

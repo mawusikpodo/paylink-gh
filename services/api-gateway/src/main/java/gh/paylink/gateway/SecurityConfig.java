@@ -8,6 +8,9 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -31,7 +34,11 @@ public class SecurityConfig {
                         // A new customer has no token yet: sign-up and its code check are open (#27).
                         .requestMatchers(HttpMethod.POST, "/api/v1/onboarding/signups",
                                 "/api/v1/onboarding/signups/*/verify").permitAll()
-                        .requestMatchers("/api/v1/**").authenticated()
+                        // A partner (#31) may make a name enquiry and nothing else.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accounts/*/holder").authenticated()
+                        .requestMatchers("/api/v1/**").access(AuthorizationManagers.allOf(
+                                AuthenticatedAuthorizationManager.authenticated(),
+                                AuthorizationManagers.not(AuthorityAuthorizationManager.hasRole("PARTNER"))))
                         .anyRequest().permitAll());
         return http.build();
     }

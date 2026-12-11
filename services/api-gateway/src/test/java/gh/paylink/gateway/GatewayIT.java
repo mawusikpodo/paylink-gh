@@ -7,9 +7,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,6 +29,9 @@ class GatewayIT {
 
     @LocalServerPort
     private int port;
+
+    @LocalManagementPort
+    private int managementPort;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -110,9 +115,13 @@ class GatewayIT {
     }
 
     @Test
-    void onlyTheGatewaysOwnHealthIsExposed() throws Exception {
-        assertThat(send(get("/actuator/health", null)).statusCode()).isEqualTo(200);
-        assertThat(send(get("/actuator/env", null)).statusCode()).isEqualTo(404);
+    void actuatorIsOnlyOnTheManagementPort() throws Exception {
+        for (String path : List.of("/actuator/health", "/actuator/prometheus", "/actuator/env")) {
+            assertThat(send(get(path, null)).statusCode()).as("public port " + path).isEqualTo(404);
+        }
+        assertThat(send(management("/actuator/health")).statusCode()).isEqualTo(200);
+        assertThat(send(management("/actuator/prometheus")).statusCode()).isEqualTo(200);
+        assertThat(send(management("/actuator/env")).statusCode()).isEqualTo(404);
         assertThat(send(get("/api/v1/accounts/../actuator/env", Services.TOKENS.admin(UUID.randomUUID()))).statusCode())
                 .isBetween(400, 404);
     }
@@ -228,6 +237,10 @@ class GatewayIT {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();
+    }
+
+    private HttpRequest management(String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + managementPort + path)).GET().build();
     }
 
     private URI uri(String path) {

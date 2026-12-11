@@ -1,7 +1,11 @@
 package gh.paylink.account.web;
 
 import gh.paylink.account.domain.Account;
+import gh.paylink.account.domain.AccountType;
 import gh.paylink.account.service.AccountService;
+import gh.paylink.account.service.AccountService.AccountView;
+import gh.paylink.common.ErrorCode;
+import gh.paylink.common.PayLinkException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -53,6 +57,26 @@ public class AccountController {
     @Operation(summary = "Get an account")
     public AccountResponse get(@PathVariable UUID id) {
         return AccountResponse.from(accounts.get(id));
+    }
+
+    /**
+     * Name enquiry (#31): who holds this wallet, before money is sent to it. Partners (scope
+     * {@code accounts.lookup}), customers and admins. Only customer wallets answer.
+     */
+    @GetMapping("/{id}/holder")
+    @PreAuthorize("hasAuthority('SCOPE_accounts.lookup') or hasRole('CUSTOMER') or hasRole('ADMIN')")
+    @Operation(summary = "Name enquiry: the wallet holder's masked name",
+            description = "For confirming a recipient before sending money. Returns the first name and last initial, "
+                    + "the status and the currency; never the phone number or balance. System accounts and unknown "
+                    + "ids are 404. Partners need scope accounts.lookup.")
+    public AccountHolderResponse holder(@PathVariable UUID id) {
+        AccountView view = accounts.get(id);
+        if (view.account().getType() != AccountType.WALLET || view.customer().isEmpty()) {
+            throw new PayLinkException(ErrorCode.ACCOUNT_NOT_FOUND);
+        }
+        Account account = view.account();
+        return new AccountHolderResponse(account.getId(), AccountHolderResponse.mask(view.customer().get().getFullName()),
+                account.getStatus(), account.getCurrency());
     }
 
     @GetMapping("/{id}/balance")

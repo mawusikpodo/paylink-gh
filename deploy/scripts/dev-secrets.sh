@@ -2,7 +2,7 @@
 # Creates local development secrets. Safe to run again: it never overwrites what exists.
 #   - deploy/secrets/auth-signing-key.pem: RSA 2048 key that signs auth-service's tokens
 #   - deploy/.env: random client secrets for the services that call auth-service, and the
-#     key onboarding-service hashes one-time codes with
+#     key onboarding-service hashes one-time codes with, and the local demo partner's secret
 # Both paths are ignored by git. Never use these files outside your machine.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ fi
 
 touch "$env_file"
 chmod 600 "$env_file"
-for name in TRANSFER_SERVICE_CLIENT_SECRET ONBOARDING_SERVICE_CLIENT_SECRET ONBOARDING_OTP_KEY; do
+for name in TRANSFER_SERVICE_CLIENT_SECRET ONBOARDING_SERVICE_CLIENT_SECRET ONBOARDING_OTP_KEY DEMO_PARTNER_CLIENT_SECRET; do
   if grep -q "^${name}=." "$env_file"; then
     echo "kept    $name in $env_file"
   else

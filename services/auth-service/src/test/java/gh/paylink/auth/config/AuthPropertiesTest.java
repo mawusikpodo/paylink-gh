@@ -60,6 +60,36 @@ class AuthPropertiesTest {
     }
 
     @Test
+    void aPartnerWithoutASecretIsAllowedAndLeftOut() {
+        runner.withPropertyValues(
+                        "paylink.auth.clients.transfer-service.secret=" + "x".repeat(32),
+                        "paylink.auth.partners.demo-partner.secret=",
+                        "paylink.auth.partners.demo-partner.scopes=accounts.lookup")
+                .run(context -> assertThat(context.getBean(AuthProperties.class).partners().get("demo-partner").enabled())
+                        .isFalse());
+    }
+
+    @Test
+    void refusesAPartnerWithAnInternalScope() {
+        runner.withPropertyValues(
+                        "paylink.auth.clients.transfer-service.secret=" + "x".repeat(32),
+                        "paylink.auth.partners.acme.secret=" + "p".repeat(32),
+                        "paylink.auth.partners.acme.scopes=accounts.lookup,internal.postings")
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("Partner acme asks for scopes [internal.postings]"));
+    }
+
+    @Test
+    void refusesAShortPartnerSecret() {
+        runner.withPropertyValues(
+                        "paylink.auth.clients.transfer-service.secret=" + "x".repeat(32),
+                        "paylink.auth.partners.acme.secret=short",
+                        "paylink.auth.partners.acme.scopes=accounts.lookup")
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("partners[acme].secret"));
+    }
+
+    @Test
     void refusesAShortClientSecret() {
         runner.withPropertyValues("paylink.auth.clients.transfer-service.secret=short")
                 .run(context -> assertThat(context).getFailure().rootCause()

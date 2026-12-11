@@ -40,6 +40,12 @@ paylink:
       onboarding-service:
         secret: ${ONBOARDING_SERVICE_CLIENT_SECRET:}
         scopes: [users.write, accounts.write]
+    # Outside partners (#31): Client Credentials, role PARTNER, scopes from the partner allowlist only.
+    # A blank secret leaves the partner out. deploy/scripts/dev-secrets.sh sets the local demo partner's.
+    partners:
+      demo-partner:
+        secret: ${DEMO_PARTNER_CLIENT_SECRET:}
+        scopes: [accounts.lookup]
     web-client:
       client-id: paylink-web
       redirect-uris: [ "${PAYLINK_WEB_ORIGIN:http://localhost:5173}/callback" ]

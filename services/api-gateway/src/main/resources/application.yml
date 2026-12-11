@@ -60,12 +60,22 @@ paylink:
       redis-timeout: 500ms
       transfers-per-period: 10
       period: 1m
+    # #31: requests a minute per partner client, counted in the same Redis.
+    partners:
+      default-per-minute: 60
+      quotas:
+        demo-partner: 120
 
 management:
+  # The gateway is the public edge: actuator lives on its own port, on localhost unless a
+  # deployment opens it to probes and Prometheus. The public port serves no /actuator at all.
+  server:
+    port: ${MANAGEMENT_PORT:8180}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
 
 logging:
   structured:

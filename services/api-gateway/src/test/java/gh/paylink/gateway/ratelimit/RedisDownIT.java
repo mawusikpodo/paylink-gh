@@ -8,7 +8,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -20,6 +22,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
         "TRANSFER_SERVICE_URL=http://127.0.0.1:9",
+        "ACCOUNT_SERVICE_URL=http://127.0.0.1:9",
+        "paylink.gateway.partners.default-per-minute=2",
         "REDIS_URL=redis://127.0.0.1:9"})
 @Import(RedisDownIT.Tokens.class)
 class RedisDownIT {
@@ -36,6 +40,25 @@ class RedisDownIT {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    /** #31: partners are not stopped by an outage of the quota store either; the metric says so. */
+    @Test
+    void partnerQuotasAreNotAppliedWhileRedisIsDown() throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        String client = "partner-" + UUID.randomUUID();
+        for (int i = 0; i < 4; i++) {
+            HttpResponse<String> response = http.send(HttpRequest.newBuilder(
+                            URI.create("http://127.0.0.1:" + port + "/api/v1/accounts/" + UUID.randomUUID() + "/holder"))
+                    .header("Authorization", "Bearer " + TOKENS.partner(client)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as("request %d reaches routing past a quota of 2", i + 1).isEqualTo(503);
+        }
+        assertThat(meters.get(gh.paylink.gateway.partner.PartnerQuotaFilter.METRIC)
+                .tags("client", client, "outcome", "not_limited").timer().count()).isEqualTo(4);
+    }
 
     @Test
     void transfersAreNotLimitedWhileRedisIsDown() throws Exception {
