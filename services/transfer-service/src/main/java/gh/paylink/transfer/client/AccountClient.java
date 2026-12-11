@@ -1,6 +1,7 @@
 package gh.paylink.transfer.client;
 
 import gh.paylink.common.ErrorCode;
+import gh.paylink.common.security.ServiceTokens;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.util.UUID;
@@ -11,13 +12,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
-import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -36,10 +33,6 @@ public class AccountClient {
 
     private static final Logger log = LoggerFactory.getLogger(AccountClient.class);
 
-    /** Service tokens are cached per this principal, never per customer. */
-    private static final Authentication SERVICE = new AnonymousAuthenticationToken(
-            "transfer-service", "transfer-service", AuthorityUtils.createAuthorityList("ROLE_SERVICE"));
-
     private final RestClient asService;
     private final RestClient asCaller;
 
@@ -53,13 +46,10 @@ public class AccountClient {
                 .baseUrl(properties.url().toString())
                 .requestFactory(factory);
 
-        OAuth2ClientHttpRequestInterceptor serviceToken = new OAuth2ClientHttpRequestInterceptor(serviceTokenManager);
-        serviceToken.setClientRegistrationIdResolver(request -> ServiceTokenConfig.REGISTRATION);
-        serviceToken.setPrincipalResolver(request -> SERVICE);
-        // A 401 from account-service drops the cached token, so the next call fetches a fresh one.
-        serviceToken.setAuthorizationFailureHandler(
-                OAuth2ClientHttpRequestInterceptor.authorizationFailureHandler(serviceTokens));
-        this.asService = base.clone().requestInterceptor(serviceToken).build();
+        this.asService = base.clone()
+                .requestInterceptor(ServiceTokens.interceptor(serviceTokenManager, serviceTokens,
+                        ServiceTokenConfig.REGISTRATION, "transfer-service"))
+                .build();
         this.asCaller = base.clone().requestInterceptor(AccountClient::relayCallerToken).build();
     }
 

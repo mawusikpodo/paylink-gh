@@ -1,0 +1,70 @@
+server:
+  port: ${SERVER_PORT:8083}
+  # Localhost in development; containers set SERVER_ADDRESS=0.0.0.0.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: onboarding-service
+  config:
+    # ONBOARDING_SERVICE_CLIENT_SECRET and ONBOARDING_OTP_KEY for local runs; created by deploy/scripts/dev-secrets.sh.
+    import: optional:file:../../deploy/.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:onboarding_db}
+    username: ${DB_USER:paylink}
+    # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
+    password: ${DB_PASSWORD:paylink-dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 5s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${PAYLINK_AUTH_JWKS_URI:http://localhost:9000/oauth2/jwks}
+          issuer-uri: ${PAYLINK_AUTH_ISSUER:http://localhost:9000}
+      client:
+        # onboarding-service's own identity (Client Credentials, ADR 003).
+        registration:
+          auth-service:
+            provider: paylink-auth
+            client-id: onboarding-service
+            client-secret: ${ONBOARDING_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: users.write
+        provider:
+          paylink-auth:
+            token-uri: ${PAYLINK_AUTH_URL:http://localhost:9000}/oauth2/token
+
+paylink:
+  onboarding:
+    otp:
+      # HMAC key for stored codes, at least 32 bytes as hex. From the environment only.
+      key: ${ONBOARDING_OTP_KEY}
+      ttl: 5m
+      max-attempts: 5
+      resend-interval: 1m
+      max-per-day: 5
+    auth-service:
+      url: ${PAYLINK_AUTH_URL:http://localhost:9000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  structured:
+    format:
+      # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
+      console: ${LOG_FORMAT:logstash}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

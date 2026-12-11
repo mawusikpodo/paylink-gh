@@ -176,11 +176,16 @@ components:
           - REQUEST_NOT_SUPPORTED
           - ACCOUNT_NOT_FOUND
           - TRANSFER_NOT_FOUND
+          - SIGNUP_NOT_FOUND
           - ACCOUNT_NOT_ACTIVE
           - CUSTOMER_ALREADY_EXISTS
           - USER_ALREADY_EXISTS
+          - SIGNUP_ALREADY_COMPLETED
+          - OTP_EXPIRED
           - IDEMPOTENCY_KEY_REUSED
           - INSUFFICIENT_FUNDS
+          - OTP_INVALID
+          - OTP_LOCKED
           - RATE_LIMITED
           - RAIL_UNAVAILABLE
           - SERVICE_UNAVAILABLE

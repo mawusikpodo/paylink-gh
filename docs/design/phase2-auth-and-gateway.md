@@ -157,7 +157,8 @@ Decided while building #25:
 - A service that is down or too slow (2 s connect, 10 s read) is 503 `SERVICE_UNAVAILABLE`, not 500.
   The read timeout is longer than transfer-service's 5 s, so transfer-service's own 503 reaches the
   client.
-- The onboarding route exists already. #27 opens its sign-up and OTP paths to callers without a token.
+- #27 opened `POST /api/v1/onboarding/signups` and `POST /api/v1/onboarding/signups/*/verify` to callers
+  without a token; every other API path still needs one. Details: [onboarding.md](onboarding.md).
 
 Decided while building #26:
 

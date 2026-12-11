@@ -44,7 +44,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PayLinkException.class)
     public ResponseEntity<ProblemDetail> handlePayLink(PayLinkException ex) {
         ErrorCode code = ex.code();
-        return ResponseEntity.status(code.httpStatus()).body(problem(code, ex.getMessage()));
+        ProblemDetail problem = problem(code, ex.getMessage());
+        ex.properties().forEach(problem::setProperty);
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.httpStatus());
+        ex.retryAfter().ifPresent(wait -> response.header(HttpHeaders.RETRY_AFTER,
+                String.valueOf(Math.max(1, (wait.toMillis() + 999) / 1000))));
+        return response.body(problem);
     }
 
     @ExceptionHandler(Exception.class)

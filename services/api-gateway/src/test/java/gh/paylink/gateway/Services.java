@@ -67,8 +67,16 @@ public final class Services {
             .withEnv("TRANSFER_SERVICE_CLIENT_SECRET", TRANSFER_SERVICE_SECRET)
             .dependsOn(ACCOUNT_SERVICE);
 
+    /** Its one-time codes go to its log (console delivery); {@link #lastCodeFor} reads them back. */
+    public static final GenericContainer<?> ONBOARDING_SERVICE = service("onboarding-service", 8083, "onboarding_db")
+            .withEnv("PAYLINK_AUTH_URL", ISSUER)
+            .withEnv("ONBOARDING_SERVICE_CLIENT_SECRET", ONBOARDING_SERVICE_SECRET)
+            .withEnv("ONBOARDING_OTP_KEY", "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+            .dependsOn(POSTGRES, AUTH_SERVICE);
+
     static {
         TRANSFER_SERVICE.start(); // and everything it depends on
+        ONBOARDING_SERVICE.start();
         REDIS.start();
     }
 
@@ -153,6 +161,17 @@ public final class Services {
             lines = service.getLogs().lines().filter(l -> l.contains(text)).toList();
         }
         return lines;
+    }
+
+    /** The code onboarding-service "sent" for a sign-up, read from its log. */
+    public static String lastCodeFor(String signupId) throws InterruptedException {
+        List<String> lines = logLines(ONBOARDING_SERVICE, "One-time code for sign-up " + signupId);
+        java.util.regex.Matcher code = java.util.regex.Pattern.compile(signupId + ": ([0-9]{6})")
+                .matcher(lines.isEmpty() ? "" : lines.getLast());
+        if (!code.find()) {
+            throw new IllegalStateException("No code logged for sign-up " + signupId);
+        }
+        return code.group(1);
     }
 
     private static Path jar(String service) {

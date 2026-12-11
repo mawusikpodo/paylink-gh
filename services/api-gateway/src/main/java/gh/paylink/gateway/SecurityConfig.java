@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -27,7 +28,9 @@ public class SecurityConfig {
         resourceServer.apply(http)
                 .cors(cors -> { })
                 .authorizeHttpRequests(requests -> requests
-                        // Onboarding's sign-up and OTP paths open up with #27.
+                        // A new customer has no token yet: sign-up and its code check are open (#27).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/onboarding/signups",
+                                "/api/v1/onboarding/signups/*/verify").permitAll()
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll());
         return http.build();
