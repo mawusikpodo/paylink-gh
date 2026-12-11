@@ -85,17 +85,14 @@ sequenceDiagram
 ## States, and who moves them
 
 ```mermaid
-stateDiagram-v2
-    [*] --> PENDING: request (transfer + key saved)
-    PENDING --> DEBITED: posting accepted
-    PENDING --> FAILED: posting refused (funds, account)
-    DEBITED --> SENT: rail accepted the reference
-    DEBITED --> REVERSED: rail refused it outright
-    SENT --> COMPLETED: callback or status says paid
-    SENT --> REVERSED: callback or status says failed
-    COMPLETED --> [*]
-    FAILED --> [*]
-    REVERSED --> [*]
+flowchart LR
+    start(("request")) -->|"transfer and key saved"| PENDING
+    PENDING -->|"posting accepted"| DEBITED
+    PENDING -->|"posting refused"| FAILED
+    DEBITED -->|"rail accepted the reference"| SENT
+    DEBITED -->|"rail refused it outright"| REVERSED
+    SENT -->|"rail says paid"| COMPLETED
+    SENT -->|"rail says failed"| REVERSED
 ```
 
 | Stuck in | For more than | The reconciliation job (#58) | Why that is safe |
