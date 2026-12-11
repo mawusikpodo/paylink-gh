@@ -6,8 +6,8 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #25 merged
-(PRs #34 to #39). #26 (rate limiting) is in review on branch `feat/26-rate-limiting`.
+Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19 to #26 merged
+(PRs #34 to #40). #29 (API versioning) is in review on branch `feat/29-api-versioning`.
 
 ## Done
 
@@ -103,7 +103,15 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
   Fails open when Redis is down (500 ms budget), a decision recorded in the design note.
   `ProblemWriter` in `libs/common` writes problem responses from filters. `RateLimitIT` (Redis in
   Testcontainers) proves the limit, the refill, per-customer buckets, reads not counted and key
-  expiry; `RedisDownIT` proves fail-open. Build: 253 tests (145 unit, 108 integration)
+  expiry; `RedisDownIT` proves fail-open. Build: 253 tests (145 unit, 108 integration). PR #40
+  merged (its first CI run failed when Maven Central answered 429; the rerun passed)
+- 2026-12-11: #29: `docs/api/deprecation-policy.md` (what is breaking, at most two live versions,
+  6 months' notice for a version and 3 for an endpoint, `Deprecation` / `Sunset` / `Link` headers,
+  410 after sunset) and `docs/api/changelog.md`. Gateway route filter `Deprecated=<date>, <date>`
+  writes the three headers; `AddResponseHeader` could not, because it splits the HTTP date at its
+  comma. `VersioningIT` checks every configured route is under `/api/v1`, that `/accounts` and
+  `/api/v2` are 404, and that a deprecated route's headers reach the client. Build: 260 tests
+  (148 unit, 112 integration)
 
 ## Next
 
@@ -113,7 +121,7 @@ Phase 2 in progress (auth server, API gateway, correlation IDs, onboarding). #19
       #24 correlation ID, #20 auth-service, #21 users and login, #22 and #23 resource servers,
       #25 gateway, #26 rate limiting, #29 versioning, #30 the gate, then onboarding #27 and #28
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
-- [ ] Merge the #26 PR, then #29 (API versioning)
+- [ ] Merge the #29 PR, then #30 (the Phase 2 gate)
 - [ ] Local runs: account-service and transfer-service now need auth-service on 9000, and
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login

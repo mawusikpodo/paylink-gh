@@ -135,6 +135,9 @@ Decided while building #22 and #23:
 - Routes: `/api/v1/accounts/**` → account-service, `/api/v1/transfers/**` → transfer-service,
   `/api/v1/onboarding/**` → onboarding-service. The gateway strips `/api/v1`; services keep their
   unversioned paths. A future `v2` route can point at new paths or a new service.
+  Rules for versions, notice periods and the `Deprecation` / `Sunset` headers:
+  [api/deprecation-policy.md](../api/deprecation-policy.md) (#29). A route is deprecated with the
+  gateway filter `Deprecated=<deprecated on>, <sunset on>`.
 - `/internal/**` and `/actuator/**` (other than the gateway's own health) are never routed: 404.
 - Validates the JWT (resource server) and passes the `Authorization` header on unchanged.
 - Rate limit: 10 transfer requests per minute per `sub`, in Redis; the 11th gets 429 `RATE_LIMITED`
