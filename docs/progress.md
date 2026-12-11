@@ -7,7 +7,8 @@ Update this at the end of every working session so the next one starts where thi
 ## Current phase
 
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
-board (46 points). #49, ADR 004 and the design note, is in review on branch `docs/49-adr-rails`.
+board (46 points). #49 (ADR 004 and the design note) merged as PR #60. #50, momo-simulator, is in
+review on branch `feat/50-momo-simulator`.
 
 Phase 2 is complete, stretch stories included: #19 to #33 merged (PRs #34 to #48); the developer
 portal is live at https://mawusikpodo.github.io/paylink-gh/.
@@ -164,13 +165,25 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   clearing accounts; the transfer id is the reference to the ledger and the rails; unclear outcomes
   roll forward; idempotency keys in Postgres, in the transfer's transaction; MoMo by signed webhook,
   GhIPSS by polling; Resilience4j per rail; transactional outbox to `transfer-events`
+- 2026-12-11: #50, `simulators/momo-simulator` (port 8085, own `momo_db`): disbursements and
+  collections accepted with 202, settled after 2 s, reported by an HMAC-signed callback
+  (`X-Momo-Signature: t=…,v1=…`) that is retried with doubling waits, then given up. A client's
+  reference is acted on once (200 with the first transaction; 422 for different details; 20
+  parallel requests make one row). Faults (failure, timeout, latency, rejection, duplicate
+  callback) change at runtime through `/admin/faults` on the management port (8185, localhost).
+  Calls need a token with the scope `momo`, now granted to the transfer-service client. 28 tests
+  (10 unit, 18 integration), 98% instruction coverage. Build: 359 tests
+  (181 unit, 178 integration)
 
 ## Next
 
 - [ ] Add your own notes to `docs/retros/phase1.md`
 - [ ] Run `deploy/scripts/dev-secrets.sh` once on each machine before starting auth-service
 - [ ] Add your own notes to `docs/retros/phase2.md`
-- [ ] Merge the #49 PR. Suggested order after it: #50 momo-simulator, #51 ghipss-simulator, #52
+- [ ] Local setup for #50: run `deploy/scripts/dev-secrets.sh` again (adds `MOMO_WEBHOOK_SECRET`),
+      and create the new database in the existing Postgres volume once:
+      `docker exec paylink-postgres-1 createdb -U paylink momo_db`
+- [ ] Merge the #50 PR. Suggested order after it: #51 ghipss-simulator, #52
       idempotency keys, #53 MoMo transfers, #54 bank transfers, #55 Resilience4j, #56 outbox,
       #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`

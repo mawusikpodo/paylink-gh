@@ -15,7 +15,7 @@ the failure rate with and without the protections, and zero duplicate debits wit
 
 | Component | New or changed | Role |
 |---|---|---|
-| `simulators/momo-simulator` | New (#50) | Disbursements and collections; settles later and calls a webhook; fault injection |
+| `simulators/momo-simulator` | New (#50) | Disbursements and collections; settles later and calls a webhook; fault injection. API on 8085; `/admin/faults` and health on the management port 8185, localhost only |
 | `simulators/ghipss-simulator` | New (#51) | Bank name enquiry and transfers; answers status queries; fault injection |
 | transfer-service | Changed (#52 to #58) | Idempotency keys, rail clients with Resilience4j, callbacks, jobs, outbox |
 | account-service | Changed (#53, #54) | `MOMO_CLEARING` and `GHIPSS_CLEARING` system accounts (Flyway) |
