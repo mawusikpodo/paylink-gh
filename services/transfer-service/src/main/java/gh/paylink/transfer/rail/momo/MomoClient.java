@@ -1,6 +1,8 @@
 package gh.paylink.transfer.rail.momo;
 
 import gh.paylink.common.security.ServiceTokens;
+import gh.paylink.transfer.rail.RailRejectedException;
+import gh.paylink.transfer.rail.RailUnavailableException;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.util.UUID;
@@ -52,8 +54,8 @@ public class MomoClient {
     /**
      * Asks the rail to pay out. 202 (new) and 200 (the reference was sent before) both mean accepted.
      *
-     * @throws MomoRejectedException    when the rail refuses it (4xx)
-     * @throws MomoUnavailableException when there is no clear answer
+     * @throws RailRejectedException    when the rail refuses it (4xx)
+     * @throws RailUnavailableException when there is no clear answer
      */
     public Disbursement disburse(UUID transferId, String msisdn, BigDecimal amount, String note) {
         try {
@@ -67,16 +69,16 @@ public class MomoClient {
                         }
                         if (status.is4xxClientError() && status.value() != 401 && status.value() != 403) {
                             RemoteProblem problem = response.bodyTo(RemoteProblem.class);
-                            throw new MomoRejectedException(problem == null || problem.code() == null
+                            throw new RailRejectedException(problem == null || problem.code() == null
                                     ? "MOMO_REFUSED" : problem.code(), problem == null ? null : problem.detail());
                         }
                         // 401/403 is our credentials, not the payout; 5xx is the rail. Neither is a refusal.
-                        throw new MomoUnavailableException("momo-simulator answered " + status, null);
+                        throw new RailUnavailableException("momo-simulator answered " + status, null);
                     });
         } catch (OAuth2AuthorizationException e) {
-            throw new MomoUnavailableException("No token for momo-simulator: " + e.getError().getErrorCode(), e);
+            throw new RailUnavailableException("No token for momo-simulator: " + e.getError().getErrorCode(), e);
         } catch (RestClientException e) {
-            throw new MomoUnavailableException("momo-simulator did not answer: " + e.getMessage(), e);
+            throw new RailUnavailableException("momo-simulator did not answer: " + e.getMessage(), e);
         }
     }
 }

@@ -166,6 +166,24 @@ Location: /api/v1/transfers/9b7d…
     the money back in the wallet and <code>railReason</code> saying why. <code>DEBITED</code> means
     MoMo could not be reached yet; PayLink sends it again, never twice.
   </p>
+  <h3>Customer: send money to a bank account</h3>
+  <p>Look the account up first, so the customer can check whose it is:</p>
+  <pre><code>curl -s -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  http://localhost:8080/api/v1/banks/300302/accounts/2020000000014
+# {"bankCode": "300302", "bankName": "Ashanti Savings Bank", "accountNumber": "2020000000014",
+#  "accountName": "Akosua Owusu", "status": "ACTIVE"}
+
+curl -s -i -H "Authorization: Bearer $CUSTOMER_TOKEN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5e1d7a30-2c4b-4f8e-9d06-b3a5c7e9f1a2" \
+  -d '{"type": "BANK", "sourceAccountId": "3f6c1a52-…", "destinationBankCode": "300302",
+       "destinationAccountNumber": "2020000000014", "amount": 150.00, "narration": "School fees"}' \
+  http://localhost:8080/api/v1/transfers</code></pre>
+  <p>
+    It answers <code>202</code> like a MoMo transfer and settles within a minute. An unknown or
+    closed account comes back <code>REVERSED</code> at once, with the money back in the wallet and
+    <code>railReason</code> <code>ACCOUNT_NOT_FOUND</code> or <code>ACCOUNT_NOT_ACTIVE</code>. The
+    bank codes and accounts are the GhIPSS simulator's made-up ones.
+  </p>
   <p>
     Amounts are decimal GHS with at most two places. The source must be one of the caller's own
     wallets. A refused transfer is still recorded: follow its <code>Location</code> to see why it

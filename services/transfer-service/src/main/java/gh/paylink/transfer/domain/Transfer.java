@@ -100,6 +100,27 @@ public class Transfer {
         return new Transfer(source, msisdn, TransferType.MOMO, amount, narration);
     }
 
+    /** A transfer to a bank account, stored as {@code bankCode:accountNumber}. */
+    public static Transfer toBank(UUID source, String bankCode, String accountNumber, BigDecimal amount,
+                                  String narration) {
+        if (!bankCode.matches("[0-9]{6}") || !accountNumber.matches("[0-9]{10,16}")) {
+            throw new IllegalArgumentException("Not a bank account: " + bankCode + " " + accountNumber);
+        }
+        return new Transfer(source, bankDestination(bankCode, accountNumber), TransferType.BANK, amount, narration);
+    }
+
+    public static String bankDestination(String bankCode, String accountNumber) {
+        return bankCode + ":" + accountNumber;
+    }
+
+    /** For a BANK transfer: the bank code and the account number. */
+    public String[] bankAccount() {
+        if (type != TransferType.BANK) {
+            throw new IllegalStateException("Transfer " + id + " is not a bank transfer");
+        }
+        return destination.split(":", 2);
+    }
+
     /** DEBITED to SENT: the rail accepted the payout under {@code railReference}. */
     public void sentToRail(String railReference) {
         transition(TransferStatus.SENT);

@@ -14,11 +14,13 @@ import gh.paylink.transfer.domain.TransferType;
 import gh.paylink.transfer.idempotency.IdempotencyKeys;
 import gh.paylink.transfer.idempotency.IdempotentRequest;
 import gh.paylink.transfer.idempotency.KeyInProgressException;
+import gh.paylink.transfer.rail.ghipss.GhipssClient;
+import gh.paylink.transfer.rail.ghipss.GhipssProperties;
 import gh.paylink.transfer.rail.momo.MomoCallback;
 import gh.paylink.transfer.rail.momo.MomoClient;
 import gh.paylink.transfer.rail.momo.MomoProperties;
-import gh.paylink.transfer.rail.momo.MomoRejectedException;
-import gh.paylink.transfer.rail.momo.MomoUnavailableException;
+import gh.paylink.transfer.rail.RailRejectedException;
+import gh.paylink.transfer.rail.RailUnavailableException;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Optional;
@@ -60,15 +62,20 @@ public class TransferService {
     private final TransactionTemplate transaction;
     private final MomoClient momo;
     private final MomoProperties momoProperties;
+    private final GhipssClient ghipss;
+    private final GhipssProperties ghipssProperties;
 
     public TransferService(TransferRepository transfers, AccountClient accounts, IdempotencyKeys keys,
-                           TransactionTemplate transaction, MomoClient momo, MomoProperties momoProperties) {
+                           TransactionTemplate transaction, MomoClient momo, MomoProperties momoProperties,
+                           GhipssClient ghipss, GhipssProperties ghipssProperties) {
         this.transfers = transfers;
         this.accounts = accounts;
         this.keys = keys;
         this.transaction = transaction;
         this.momo = momo;
         this.momoProperties = momoProperties;
+        this.ghipss = ghipss;
+        this.ghipssProperties = ghipssProperties;
     }
 
     /**
@@ -130,6 +137,54 @@ public class TransferService {
             debited.moveTo(TransferStatus.DEBITED);
             return sendToMomo(transfers.save(debited));
         });
+    }
+
+    /**
+     * Sends money to a bank account through GhIPSS (#54): debits the wallet into GHIPSS_CLEARING,
+     * then sends the transfer with its id as reference. Returns it as SENT (accepted; the status job
+     * finishes it), DEBITED (no clear answer from the rail), REVERSED (refused outright: unknown or
+     * closed account) or FAILED (the debit was refused).
+     *
+     * @throws TransferOutcomeUnknownException when account-service gave no clear answer to the debit
+     */
+    public Result toBank(@Nullable IdempotentRequest key, UUID source, String bankCode, String accountNumber,
+                         BigDecimal amount, String narration) {
+        return create(key, Transfer.toBank(source, bankCode, accountNumber, amount, narration), transfer -> {
+            Transfer debited = debit(transfer, ghipssProperties.clearingAccount());
+            if (debited.getStatus() == TransferStatus.FAILED) {
+                return debited;
+            }
+            debited.moveTo(TransferStatus.DEBITED);
+            return sendToGhipss(transfers.save(debited));
+        });
+    }
+
+    /**
+     * Asks GhIPSS about one SENT bank transfer and applies its answer: SETTLED completes it, REJECTED
+     * reverses it, PROCESSING leaves it. Safe to repeat and to run on several instances.
+     */
+    public void checkBankTransfer(UUID id) {
+        Transfer transfer = get(id);
+        if (transfer.getStatus() != TransferStatus.SENT || transfer.getType() != TransferType.BANK) {
+            return;
+        }
+        Optional<GhipssClient.BankTransfer> onRail = ghipss.status(id);
+        if (onRail.isEmpty()) {
+            // Accepted earlier, unknown now: never guess. Reconciliation (#58) flags it for an admin.
+            log.error("GhIPSS does not know SENT bank transfer {}", id);
+            return;
+        }
+        GhipssClient.BankTransfer result = onRail.get();
+        if (result.settled()) {
+            Transfer completed = update(id, t -> {
+                if (t.getStatus() == TransferStatus.SENT) {
+                    t.completeOnRail(String.valueOf(result.sessionId()));
+                }
+            });
+            log.info("Bank transfer {} settled: {}", id, completed.getStatus());
+        } else if (result.rejected()) {
+            reverse(transfer, result.reason() == null ? "GHIPSS_REJECTED" : result.reason());
+        }
     }
 
     /** Applies a MoMo callback. Safe to repeat: a finished transfer is never changed again. */
@@ -286,7 +341,7 @@ public class TransferService {
             });
             log.info("Transfer {} sent to MoMo as {}", sent.getId(), railReference);
             return sent;
-        } catch (MomoRejectedException e) {
+        } catch (RailRejectedException e) {
             log.info("MoMo refused transfer {}: {}", transfer.getId(), e.reason());
             try {
                 return reverse(transfer, e.reason());
@@ -295,16 +350,52 @@ public class TransferService {
                         notPosted.getMessage());
                 return transfer;
             }
-        } catch (MomoUnavailableException e) {
+        } catch (RailUnavailableException e) {
             log.warn("Transfer {} stays DEBITED, MoMo gave no clear answer: {}", transfer.getId(), e.getMessage());
             return transfer;
         }
     }
 
+    private Transfer sendToGhipss(Transfer transfer) {
+        String[] account = transfer.bankAccount();
+        try {
+            GhipssClient.BankTransfer accepted = ghipss.send(transfer.getId(), account[0], account[1],
+                    transfer.getAmount(), transfer.getNarration());
+            String railReference = String.valueOf(accepted.sessionId());
+            Transfer sent = update(transfer.getId(), t -> {
+                if (t.getStatus() == TransferStatus.DEBITED) {
+                    t.sentToRail(railReference);
+                }
+            });
+            log.info("Transfer {} sent to GhIPSS as {}", sent.getId(), railReference);
+            return sent;
+        } catch (RailRejectedException e) {
+            log.info("GhIPSS refused transfer {}: {}", transfer.getId(), e.reason());
+            try {
+                return reverse(transfer, e.reason());
+            } catch (AccountServiceUnavailableException | PostingNotSentException notPosted) {
+                log.warn("Transfer {} stays DEBITED until its reversal can be posted: {}", transfer.getId(),
+                        notPosted.getMessage());
+                return transfer;
+            }
+        } catch (RailUnavailableException e) {
+            log.warn("Transfer {} stays DEBITED, GhIPSS gave no clear answer: {}", transfer.getId(), e.getMessage());
+            return transfer;
+        }
+    }
+
+    private UUID clearingFor(Transfer transfer) {
+        return switch (transfer.getType()) {
+            case MOMO -> momoProperties.clearingAccount();
+            case BANK -> ghipssProperties.clearingAccount();
+            case WALLET -> throw new IllegalStateException("A wallet transfer has no clearing account");
+        };
+    }
+
     /** Credits the wallet back from clearing (once per transfer, at the ledger), then marks it REVERSED. */
     private Transfer reverse(Transfer transfer, String reason) {
         try {
-            accounts.post(PostingRequest.reversal(transfer.getId(), momoProperties.clearingAccount(),
+            accounts.post(PostingRequest.reversal(transfer.getId(), clearingFor(transfer),
                     transfer.getSourceAccountId(), transfer.getAmount()));
         } catch (PostingRejectedException e) {
             throw new IllegalStateException("account-service refused the reversal of transfer " + transfer.getId()

@@ -90,6 +90,20 @@ class GatewayIT {
         assertThat(Services.balance(kofi)).isEqualByComparingTo("25.00");
     }
 
+    /**
+     * #54: name enquiry is routed to transfer-service. No ghipss-simulator runs in these tests, so
+     * transfer-service's own "rail unavailable" answer shows the request got there.
+     */
+    @Test
+    void nameEnquiryIsRoutedToTransferService() throws Exception {
+        String customer = Services.TOKENS.customer(UUID.randomUUID());
+
+        HttpResponse<String> enquiry = send(get("/api/v1/banks/300302/accounts/2020000000014", customer));
+        assertThat(enquiry.statusCode()).as(enquiry.body()).isEqualTo(503);
+        assertThat(enquiry.body()).contains("\"code\":\"RAIL_UNAVAILABLE\"");
+        assertThat(send(get("/api/v1/banks/300302/accounts/2020000000014", null)).statusCode()).isEqualTo(401);
+    }
+
     @Test
     void theServicesOwnRulesStillApplyBehindTheGateway() throws Exception {
         UUID wallet = Services.wallet(UUID.randomUUID(), "10.00");

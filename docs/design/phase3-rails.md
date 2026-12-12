@@ -83,6 +83,15 @@ sequenceDiagram
     end
 ```
 
+As built (#54): `GET /banks/{bankCode}/accounts/{accountNumber}` (gateway route `/api/v1/banks/**`)
+answers the name enquiry from ghipss-simulator: `404 ACCOUNT_NOT_FOUND`, or `503 RAIL_UNAVAILABLE`
+when GhIPSS does not answer. A bank transfer's destination is stored as `bankCode:accountNumber`.
+An unknown or closed account is refused by the rail at once, so the transfer is reversed in the
+same request. The status job (`BankStatusJob`, every 15 s) reads SENT bank transfers without row
+locks: two instances checking the same transfer is safe, because a finished transfer never changes
+and the ledger posts a reversal once per transfer. A SENT transfer the rail does not know is logged
+for reconciliation (#58), never guessed.
+
 ## States, and who moves them
 
 ```mermaid
