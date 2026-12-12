@@ -50,10 +50,11 @@ public class TransferController {
     }
 
     @PostMapping
-    @Operation(summary = "Send money from a wallet to another wallet or to a MoMo number",
+    @Operation(summary = "Send money from a wallet to another wallet, a MoMo number or a bank account",
             description = "WALLET: 201 with a COMPLETED transfer. MOMO: 202 once the wallet is debited; the "
                     + "transfer is SENT (or DEBITED while the rail is unreachable) and becomes COMPLETED, or "
-                    + "REVERSED with the money back in the wallet, when MoMo reports the payout. A refused transfer is stored as FAILED and returns "
+                    + "REVERSED with the money back in the wallet, when MoMo reports the payout. BANK: the same, with GhIPSS checked "
+                    + "for the result; a closed or unknown bank account is REVERSED at once. A refused transfer is stored as FAILED and returns "
                     + "the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with its transferId. "
                     + "503 SERVICE_UNAVAILABLE means the outcome is not known yet: the transfer stays PENDING. "
                     + "Send an Idempotency-Key to retry safely.")
@@ -67,10 +68,14 @@ public class TransferController {
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable UUID idempotencyKey,
             @Valid @RequestBody CreateTransferRequest request,
             Authentication caller) {
-        boolean momo = request.effectiveType() == TransferType.MOMO;
-        String destination = momo ? request.msisdn() : request.destinationAccountId().toString();
+        TransferType type = request.effectiveType();
+        String destination = switch (type) {
+            case WALLET -> request.destinationAccountId().toString();
+            case MOMO -> request.msisdn();
+            case BANK -> Transfer.bankDestination(request.destinationBankCode(), request.destinationAccountNumber());
+        };
         IdempotentRequest key = idempotencyKey == null ? null : IdempotentRequest.transfer(caller.getName(),
-                idempotencyKey, request.effectiveType().name(), request.sourceAccountId(), destination,
+                idempotencyKey, type.name(), request.sourceAccountId(), destination,
                 request.amount(), request.narration());
         // A retry gets its answer without asking account-service anything.
         if (key != null) {
@@ -83,10 +88,14 @@ public class TransferController {
         if (!accounts.callerCanRead(request.sourceAccountId())) {
             throw new PayLinkException(ErrorCode.FORBIDDEN, "You can only send money from your own wallet");
         }
-        TransferService.Result result = momo
-                ? transfers.toMomo(key, request.sourceAccountId(), request.msisdn(), request.amount(), request.narration())
-                : transfers.walletToWallet(key, request.sourceAccountId(), request.destinationAccountId(),
-                        request.amount(), request.narration());
+        TransferService.Result result = switch (type) {
+            case WALLET -> transfers.walletToWallet(key, request.sourceAccountId(), request.destinationAccountId(),
+                    request.amount(), request.narration());
+            case MOMO -> transfers.toMomo(key, request.sourceAccountId(), request.msisdn(), request.amount(),
+                    request.narration());
+            case BANK -> transfers.toBank(key, request.sourceAccountId(), request.destinationBankCode(),
+                    request.destinationAccountNumber(), request.amount(), request.narration());
+        };
         return respond(result.transfer(), result.replayed());
     }
 

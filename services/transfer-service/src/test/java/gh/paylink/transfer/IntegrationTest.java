@@ -16,6 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
         "spring.security.oauth2.client.registration.account-service.client-secret="
                 + Containers.TRANSFER_SERVICE_SECRET,
         "spring.security.oauth2.client.registration.momo.client-secret=" + Containers.TRANSFER_SERVICE_SECRET,
+        "spring.security.oauth2.client.registration.ghipss.client-secret=" + Containers.TRANSFER_SERVICE_SECRET,
         "paylink.rails.momo.webhook-secret=" + Containers.MOMO_WEBHOOK_SECRET})
 public abstract class IntegrationTest {
 

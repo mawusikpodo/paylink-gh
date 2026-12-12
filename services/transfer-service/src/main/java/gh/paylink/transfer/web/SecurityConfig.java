@@ -23,6 +23,8 @@ public class SecurityConfig {
                 // Internal: the gateway has no route to /internal/**.
                 .requestMatchers(HttpMethod.POST, "/internal/rails/momo/callbacks").permitAll()
                 .requestMatchers(HttpMethod.GET, "/transfers", "/transfers/*").hasAnyRole("CUSTOMER", "ADMIN")
+                // #54: name enquiry before a bank transfer.
+                .requestMatchers(HttpMethod.GET, "/banks/*/accounts/*").hasAnyRole("CUSTOMER", "ADMIN")
                 .anyRequest().denyAll());
         return http.build();
     }

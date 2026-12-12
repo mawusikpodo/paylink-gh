@@ -41,6 +41,14 @@ spring:
                 - StripPrefix=2
                 - RewriteResponseHeader=Location, ^/, /api/v1/
                 - RemoveResponseHeader=X-Correlation-Id
+            # #54: name enquiry before a bank transfer, served by transfer-service.
+            - id: banks-v1
+              uri: ${TRANSFER_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/banks/**
+              filters:
+                - StripPrefix=2
+                - RemoveResponseHeader=X-Correlation-Id
             - id: onboarding-v1
               uri: ${ONBOARDING_SERVICE_URL:http://localhost:8083}
               predicates:

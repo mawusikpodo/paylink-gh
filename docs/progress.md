@@ -8,8 +8,8 @@ Update this at the end of every working session so the next one starts where thi
 
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
-Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63). #53, MoMo transfers, is
-in review on branch `feat/53-momo-transfers`.
+Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
+#64). #54, bank transfers, is in review on branch `feat/54-bank-transfers`.
 
 Phase 2 is complete, stretch stories included: #19 to #33 merged (PRs #34 to #48); the developer
 portal is live at https://mawusikpodo.github.io/paylink-gh/.
@@ -196,6 +196,12 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   jar, which calls back into the test. Found on the way: the simulators crashed at startup on the
   JRE image (`RandomGenerator.getDefault()` needs `jdk.random`); fixed in simulator-support.
   Build: 405 tests (193 unit, 212 integration)
+- 2026-12-12: #54, bank transfers: name enquiry at `GET /banks/{bankCode}/accounts/{accountNumber}`
+  (new gateway route `/api/v1/banks/**`), and `POST /transfers` with `type` BANK debits into
+  `GHIPSS_CLEARING`, sends to ghipss-simulator (own `ghipss` token) and answers 202. `BankStatusJob`
+  polls SENT bank transfers every 15 s: SETTLED completes, REJECTED reverses once. Unknown or closed
+  accounts are reversed in the request. Rail exceptions are now shared by both rail clients.
+  Build: 414 tests (193 unit, 221 integration)
 
 ## Next
 
@@ -205,7 +211,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Merge the #53 PR. Suggested order after it: #54 bank transfers, #55 Resilience4j, #56 outbox,
+- [ ] Merge the #54 PR. Suggested order after it: #55 Resilience4j, #56 outbox,
       #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and

@@ -37,6 +37,13 @@ spring:
             client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
             authorization-grant-type: client_credentials
             scope: momo
+          # #54: bank transfers and name enquiry through ghipss-simulator, with the scope ghipss.
+          ghipss:
+            provider: paylink-auth
+            client-id: transfer-service
+            client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: ghipss
         provider:
           paylink-auth:
             token-uri: ${PAYLINK_AUTH_URL:http://localhost:9000}/oauth2/token
@@ -66,6 +73,14 @@ paylink:
       callback-tolerance: 5m
       # account-service's MOMO_CLEARING (V4__clearing_accounts.sql).
       clearing-account: 00000000-0000-0000-0000-000000000002
+    ghipss:
+      url: ${GHIPSS_URL:http://localhost:8086}
+      connect-timeout: 2s
+      read-timeout: 3s
+      # GhIPSS sends no callbacks: SENT bank transfers are checked this often.
+      poll-interval: ${GHIPSS_POLL_INTERVAL:15s}
+      # account-service's GHIPSS_CLEARING (V4__clearing_accounts.sql).
+      clearing-account: 00000000-0000-0000-0000-000000000003
   # #52: Idempotency-Key on POST /transfers.
   idempotency:
     ttl: 24h
