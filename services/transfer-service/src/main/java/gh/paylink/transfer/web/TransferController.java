@@ -8,6 +8,7 @@ import gh.paylink.transfer.domain.Transfer;
 import gh.paylink.transfer.domain.TransferStatus;
 import gh.paylink.transfer.domain.TransferType;
 import gh.paylink.transfer.idempotency.IdempotentRequest;
+import gh.paylink.transfer.rail.ProtectionsProperties;
 import gh.paylink.transfer.service.TransferService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -43,10 +44,12 @@ public class TransferController {
 
     private final TransferService transfers;
     private final AccountClient accounts;
+    private final ProtectionsProperties protections;
 
-    public TransferController(TransferService transfers, AccountClient accounts) {
+    public TransferController(TransferService transfers, AccountClient accounts, ProtectionsProperties protections) {
         this.transfers = transfers;
         this.accounts = accounts;
+        this.protections = protections;
     }
 
     @PostMapping
@@ -74,7 +77,8 @@ public class TransferController {
             case MOMO -> request.msisdn();
             case BANK -> Transfer.bankDestination(request.destinationBankCode(), request.destinationAccountNumber());
         };
-        IdempotentRequest key = idempotencyKey == null ? null : IdempotentRequest.transfer(caller.getName(),
+        // With protections off (measurement only, #55) the key is ignored.
+        IdempotentRequest key = idempotencyKey == null || !protections.enabled() ? null : IdempotentRequest.transfer(caller.getName(),
                 idempotencyKey, type.name(), request.sourceAccountId(), destination,
                 request.amount(), request.narration());
         // A retry gets its answer without asking account-service anything.

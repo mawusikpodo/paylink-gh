@@ -44,6 +44,7 @@
         <springdoc.version>3.2.1</springdoc.version>
         <!-- The version Spring Cloud Gateway 5.1 is built against; no BOM manages it. -->
         <bucket4j.version>8.22.0</bucket4j.version>
+        <resilience4j.version>2.4.0</resilience4j.version>
     </properties>
 
     <dependencyManagement>
@@ -57,6 +58,14 @@
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Core modules only, configured in code (#55): no dependency on Spring Boot integration. -->
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-bom</artifactId>
+                <version>${resilience4j.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

@@ -1,6 +1,8 @@
 package gh.paylink.transfer.rail.momo;
 
 import gh.paylink.common.security.ServiceTokens;
+import gh.paylink.transfer.rail.RailGuard;
+import gh.paylink.transfer.rail.RailGuards;
 import gh.paylink.transfer.rail.RailRejectedException;
 import gh.paylink.transfer.rail.RailUnavailableException;
 import java.math.BigDecimal;
@@ -37,9 +39,11 @@ public class MomoClient {
     }
 
     private final RestClient http;
+    private final RailGuard guard;
 
-    public MomoClient(MomoProperties properties, RestClient.Builder builder,
+    public MomoClient(MomoProperties properties, RestClient.Builder builder, RailGuards guards,
                       OAuth2AuthorizedClientManager serviceTokenManager, OAuth2AuthorizedClientService serviceTokens) {
+        this.guard = guards.get(REGISTRATION);
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build());
         factory.setReadTimeout(properties.readTimeout());
@@ -58,6 +62,10 @@ public class MomoClient {
      * @throws RailUnavailableException when there is no clear answer
      */
     public Disbursement disburse(UUID transferId, String msisdn, BigDecimal amount, String note) {
+        return guard.call(() -> send(transferId, msisdn, amount, note));
+    }
+
+    private Disbursement send(UUID transferId, String msisdn, BigDecimal amount, String note) {
         try {
             return http.post()
                     .uri("/disbursements")
@@ -72,11 +80,13 @@ public class MomoClient {
                             throw new RailRejectedException(problem == null || problem.code() == null
                                     ? "MOMO_REFUSED" : problem.code(), problem == null ? null : problem.detail());
                         }
-                        // 401/403 is our credentials, not the payout; 5xx is the rail. Neither is a refusal.
-                        throw new RailUnavailableException("momo-simulator answered " + status, null);
+                        // 401/403 is our credentials, not the payout; 5xx is the rail. Neither is a refusal,
+                        // and only 5xx may pass if tried again.
+                        throw new RailUnavailableException("momo-simulator answered " + status, null,
+                                status.is5xxServerError());
                     });
         } catch (OAuth2AuthorizationException e) {
-            throw new RailUnavailableException("No token for momo-simulator: " + e.getError().getErrorCode(), e);
+            throw new RailUnavailableException("No token for momo-simulator: " + e.getError().getErrorCode(), e, false);
         } catch (RestClientException e) {
             throw new RailUnavailableException("momo-simulator did not answer: " + e.getMessage(), e);
         }

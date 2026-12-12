@@ -187,6 +187,23 @@ public class TransferService {
         }
     }
 
+    /**
+     * Sends a DEBITED rail transfer again (#55): its first send got no clear answer, or the breaker
+     * was open. The reference is the same, so the rail pays it once. Returns its status afterwards.
+     */
+    public TransferStatus dispatch(UUID id) {
+        Transfer transfer = get(id);
+        if (transfer.getStatus() != TransferStatus.DEBITED) {
+            return transfer.getStatus();
+        }
+        Transfer after = switch (transfer.getType()) {
+            case MOMO -> sendToMomo(transfer);
+            case BANK -> sendToGhipss(transfer);
+            case WALLET -> transfer;
+        };
+        return after.getStatus();
+    }
+
     /** Applies a MoMo callback. Safe to repeat: a finished transfer is never changed again. */
     public CallbackOutcome momoCallback(MomoCallback callback) {
         Optional<Transfer> found = parse(callback.reference()).flatMap(transfers::findById)

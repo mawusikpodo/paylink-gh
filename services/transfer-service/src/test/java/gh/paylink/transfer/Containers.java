@@ -41,6 +41,9 @@ public final class Containers {
             .withDatabaseName("transfer_db_tests")
             .withNetwork(NETWORK)
             .withNetworkAliases("postgres")
+            // Each cached test context keeps a pool of 10, and the services and simulators in
+            // containers keep theirs: past Postgres's default of 100 once the rail tests arrived.
+            .withCommand("postgres", "-c", "max_connections=300")
             .withCopyFileToContainer(
                     MountableFile.forHostPath(REPO.resolve("deploy/postgres/init-databases.sql")),
                     "/docker-entrypoint-initdb.d/01-init-databases.sql");

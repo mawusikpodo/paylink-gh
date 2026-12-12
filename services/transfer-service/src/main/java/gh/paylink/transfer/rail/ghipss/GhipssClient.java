@@ -1,6 +1,8 @@
 package gh.paylink.transfer.rail.ghipss;
 
 import gh.paylink.common.security.ServiceTokens;
+import gh.paylink.transfer.rail.RailGuard;
+import gh.paylink.transfer.rail.RailGuards;
 import gh.paylink.transfer.rail.RailRejectedException;
 import gh.paylink.transfer.rail.RailUnavailableException;
 import java.math.BigDecimal;
@@ -51,9 +53,11 @@ public class GhipssClient {
     }
 
     private final RestClient http;
+    private final RailGuard guard;
 
-    public GhipssClient(GhipssProperties properties, RestClient.Builder builder,
+    public GhipssClient(GhipssProperties properties, RestClient.Builder builder, RailGuards guards,
                         OAuth2AuthorizedClientManager serviceTokenManager, OAuth2AuthorizedClientService serviceTokens) {
+        this.guard = guards.get(REGISTRATION);
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build());
         factory.setReadTimeout(properties.readTimeout());
@@ -81,7 +85,8 @@ public class GhipssClient {
                     if (status.value() == 404) {
                         return Optional.<BankAccount>empty();
                     }
-                    throw new RailUnavailableException("ghipss-simulator answered " + status + " to a name enquiry", null);
+                    throw new RailUnavailableException("ghipss-simulator answered " + status + " to a name enquiry", null,
+                            status.is5xxServerError());
                 }));
     }
 
@@ -106,7 +111,8 @@ public class GhipssClient {
                         throw new RailRejectedException(problem == null || problem.code() == null
                                 ? "GHIPSS_REFUSED" : problem.code(), problem == null ? null : problem.detail());
                     }
-                    throw new RailUnavailableException("ghipss-simulator answered " + status, null);
+                    throw new RailUnavailableException("ghipss-simulator answered " + status, null,
+                            status.is5xxServerError());
                 }));
     }
 
@@ -126,17 +132,22 @@ public class GhipssClient {
                     if (status.value() == 404) {
                         return Optional.<BankTransfer>empty();
                     }
-                    throw new RailUnavailableException("ghipss-simulator answered " + status + " to a status query", null);
+                    throw new RailUnavailableException("ghipss-simulator answered " + status + " to a status query", null,
+                            status.is5xxServerError());
                 }));
     }
 
-    private static <T> T call(java.util.function.Supplier<T> request) {
-        try {
-            return request.get();
-        } catch (OAuth2AuthorizationException e) {
-            throw new RailUnavailableException("No token for ghipss-simulator: " + e.getError().getErrorCode(), e);
-        } catch (RestClientException e) {
-            throw new RailUnavailableException("ghipss-simulator did not answer: " + e.getMessage(), e);
-        }
+    /** Every call goes through the rail's guard (#55); a retried call is the same request. */
+    private <T> T call(java.util.function.Supplier<T> request) {
+        return guard.call(() -> {
+            try {
+                return request.get();
+            } catch (OAuth2AuthorizationException e) {
+                throw new RailUnavailableException("No token for ghipss-simulator: " + e.getError().getErrorCode(), e,
+                        false);
+            } catch (RestClientException e) {
+                throw new RailUnavailableException("ghipss-simulator did not answer: " + e.getMessage(), e);
+            }
+        });
     }
 }
