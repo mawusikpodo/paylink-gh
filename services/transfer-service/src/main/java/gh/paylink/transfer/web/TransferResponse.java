@@ -18,12 +18,14 @@ public record TransferResponse(
         TransferStatus status,
         ErrorCode failureReason,
         String narration,
+        String railReference,
+        String railReason,
         Instant createdAt,
         Instant updatedAt) {
 
     static TransferResponse from(Transfer t) {
         return new TransferResponse(t.getId(), t.getSourceAccountId(), t.getDestination(), t.getType(),
                 t.getAmount(), t.getCurrency(), t.getStatus(), t.getFailureReason(), t.getNarration(),
-                t.getCreatedAt(), t.getUpdatedAt());
+                t.getRailReference(), t.getRailReason(), t.getCreatedAt(), t.getUpdatedAt());
     }
 }

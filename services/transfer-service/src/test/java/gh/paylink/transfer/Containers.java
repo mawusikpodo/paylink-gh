@@ -35,6 +35,7 @@ public final class Containers {
     /** Test-only values, never used outside these containers. */
     public static final String TRANSFER_SERVICE_SECRET = "transfer-service-test-secret-not-for-real-use";
     public static final String ONBOARDING_SERVICE_SECRET = "onboarding-service-test-secret-not-for-real-use";
+    public static final String MOMO_WEBHOOK_SECRET = "momo-webhook-test-secret-not-for-real-use";
 
     public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
             .withDatabaseName("transfer_db_tests")
@@ -96,13 +97,13 @@ public final class Containers {
         return "http://" + AUTH_SERVICE.getHost() + ":" + AUTH_SERVICE.getMappedPort(9000);
     }
 
-    private static Path jar(String service) {
-        Path target = REPO.resolve("services/" + service + "/target");
+    static Path jar(String service) {
+        Path target = REPO.resolve((service.endsWith("-simulator") ? "simulators/" : "services/") + service + "/target");
         try (Stream<Path> files = Files.exists(target) ? Files.list(target) : Stream.empty()) {
             return files.filter(p -> p.getFileName().toString().matches(service + "-[0-9].*\\.jar"))
                     .findFirst()
                     .orElseThrow(() -> new IllegalStateException(service + " jar not found. Build it first: "
-                            + "./mvnw -pl services/" + service + " -am package -DskipTests"));
+                            + "./mvnw -pl <module> -am package -DskipTests"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

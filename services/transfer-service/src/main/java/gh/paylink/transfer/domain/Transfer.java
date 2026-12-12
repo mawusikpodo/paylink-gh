@@ -51,6 +51,14 @@ public class Transfer {
 
     private String narration;
 
+    /** The rail's own id for the payout, once the rail has it. */
+    @Column(name = "rail_reference")
+    private String railReference;
+
+    /** Why the rail failed the payout, for a REVERSED transfer. */
+    @Column(name = "rail_reason")
+    private String railReason;
+
     @Version
     private long version;
 
@@ -82,6 +90,37 @@ public class Transfer {
             throw new IllegalArgumentException("Source and destination must differ");
         }
         return new Transfer(source, destination.toString(), TransferType.WALLET, amount, narration);
+    }
+
+    /** A payout to a MoMo number, {@code +233} followed by nine digits. */
+    public static Transfer toMomo(UUID source, String msisdn, BigDecimal amount, String narration) {
+        if (!msisdn.matches("\\+233[0-9]{9}")) {
+            throw new IllegalArgumentException("Not a Ghana MoMo number: " + msisdn);
+        }
+        return new Transfer(source, msisdn, TransferType.MOMO, amount, narration);
+    }
+
+    /** DEBITED to SENT: the rail accepted the payout under {@code railReference}. */
+    public void sentToRail(String railReference) {
+        transition(TransferStatus.SENT);
+        this.railReference = railReference;
+    }
+
+    /** The rail paid out. A result may arrive before the reply to the send: DEBITED passes through SENT. */
+    public void completeOnRail(String railReference) {
+        if (status == TransferStatus.DEBITED) {
+            transition(TransferStatus.SENT);
+        }
+        transition(TransferStatus.COMPLETED);
+        if (this.railReference == null) {
+            this.railReference = railReference;
+        }
+    }
+
+    /** The rail refused or failed the payout, and the debit was reversed. */
+    public void reverse(String reason) {
+        transition(TransferStatus.REVERSED);
+        this.railReason = Objects.requireNonNull(reason, "reason");
     }
 
     public void moveTo(TransferStatus target) {
@@ -138,6 +177,14 @@ public class Transfer {
 
     public String getNarration() {
         return narration;
+    }
+
+    public String getRailReference() {
+        return railReference;
+    }
+
+    public String getRailReason() {
+        return railReason;
     }
 
     public Instant getCreatedAt() {

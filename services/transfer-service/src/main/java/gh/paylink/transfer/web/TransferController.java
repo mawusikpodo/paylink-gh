@@ -50,8 +50,10 @@ public class TransferController {
     }
 
     @PostMapping
-    @Operation(summary = "Send money from one wallet to another",
-            description = "201 with a COMPLETED transfer. A refused transfer is stored as FAILED and returns "
+    @Operation(summary = "Send money from a wallet to another wallet or to a MoMo number",
+            description = "WALLET: 201 with a COMPLETED transfer. MOMO: 202 once the wallet is debited; the "
+                    + "transfer is SENT (or DEBITED while the rail is unreachable) and becomes COMPLETED, or "
+                    + "REVERSED with the money back in the wallet, when MoMo reports the payout. A refused transfer is stored as FAILED and returns "
                     + "the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with its transferId. "
                     + "503 SERVICE_UNAVAILABLE means the outcome is not known yet: the transfer stays PENDING. "
                     + "Send an Idempotency-Key to retry safely.")
@@ -65,9 +67,11 @@ public class TransferController {
             @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable UUID idempotencyKey,
             @Valid @RequestBody CreateTransferRequest request,
             Authentication caller) {
-        IdempotentRequest key = idempotencyKey == null ? null : IdempotentRequest.walletTransfer(caller.getName(),
-                idempotencyKey, request.sourceAccountId(), request.destinationAccountId(), request.amount(),
-                request.narration());
+        boolean momo = request.effectiveType() == TransferType.MOMO;
+        String destination = momo ? request.msisdn() : request.destinationAccountId().toString();
+        IdempotentRequest key = idempotencyKey == null ? null : IdempotentRequest.transfer(caller.getName(),
+                idempotencyKey, request.effectiveType().name(), request.sourceAccountId(), destination,
+                request.amount(), request.narration());
         // A retry gets its answer without asking account-service anything.
         if (key != null) {
             Optional<Transfer> earlier = transfers.replay(key);
@@ -79,8 +83,10 @@ public class TransferController {
         if (!accounts.callerCanRead(request.sourceAccountId())) {
             throw new PayLinkException(ErrorCode.FORBIDDEN, "You can only send money from your own wallet");
         }
-        TransferService.Result result = transfers.walletToWallet(key, request.sourceAccountId(),
-                request.destinationAccountId(), request.amount(), request.narration());
+        TransferService.Result result = momo
+                ? transfers.toMomo(key, request.sourceAccountId(), request.msisdn(), request.amount(), request.narration())
+                : transfers.walletToWallet(key, request.sourceAccountId(), request.destinationAccountId(),
+                        request.amount(), request.narration());
         return respond(result.transfer(), result.replayed());
     }
 
@@ -95,7 +101,9 @@ public class TransferController {
             response = ResponseEntity.status(code.httpStatus());
             body = problem;
         } else {
-            response = ResponseEntity.status(HttpStatus.CREATED);
+            // A wallet transfer is finished at once; a rail transfer is accepted and finishes later.
+            response = ResponseEntity.status(transfer.getType() == TransferType.WALLET
+                    ? HttpStatus.CREATED : HttpStatus.ACCEPTED);
             body = TransferResponse.from(transfer);
         }
         response.location(location);

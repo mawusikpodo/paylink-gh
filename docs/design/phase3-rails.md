@@ -142,6 +142,15 @@ transfer's current state, which is more useful than a copy of the first reply.
 
 ## Callbacks (#53)
 
+As built (#53): callbacks answer `401` for a missing, wrong or stale signature, `404` for an unknown
+reference, `409 RAIL_RESULT_CONFLICT` when the result, amount or rail reference contradicts the
+transfer (logged as an error), and `503` when a failed payout's reversal cannot be posted yet, so
+the rail sends the callback again. A callback may arrive before the reply to the send (the timeout
+fault): the transfer goes from `DEBITED` through `SENT` to its result. Without the dispatch job
+(#55, #58) a transfer left `DEBITED` by an unreachable rail waits there. The transfer stores the
+rail's id (`rail_reference`) and, when reversed, its reason (`rail_reason`). `MOMO_CLEARING` and
+`GHIPSS_CLEARING` are added together in account-service's V4.
+
 - `POST /internal/rails/momo/callbacks`, reachable only on the internal network, never through the
   gateway. Body: reference, status, rail transaction id, timestamp.
 - Header `X-Momo-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">` with

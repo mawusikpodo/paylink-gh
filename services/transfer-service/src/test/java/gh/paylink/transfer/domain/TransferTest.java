@@ -72,4 +72,55 @@ class TransferTest {
         assertThatThrownBy(() -> Transfer.walletToWallet(ama, kofi, new BigDecimal("1.005"), null))
                 .isInstanceOf(ArithmeticException.class);
     }
+
+    @Test
+    void aMomoTransferGoesToAGhanaNumber() {
+        Transfer transfer = Transfer.toMomo(UUID.randomUUID(), "+233241234567", new BigDecimal("12.5"), null);
+
+        assertThat(transfer.getType()).isEqualTo(TransferType.MOMO);
+        assertThat(transfer.getDestination()).isEqualTo("+233241234567");
+        assertThatThrownBy(() -> Transfer.toMomo(UUID.randomUUID(), "0241234567", BigDecimal.ONE, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theRailsAnswerMovesASentTransferOn() {
+        Transfer paid = debitedMomo();
+        paid.sentToRail("rail-1");
+        paid.completeOnRail("rail-1");
+        assertThat(paid.getStatus()).isEqualTo(TransferStatus.COMPLETED);
+        assertThat(paid.getRailReference()).isEqualTo("rail-1");
+
+        Transfer failed = debitedMomo();
+        failed.sentToRail("rail-2");
+        failed.reverse("PAYEE_NOT_FOUND");
+        assertThat(failed.getStatus()).isEqualTo(TransferStatus.REVERSED);
+        assertThat(failed.getRailReason()).isEqualTo("PAYEE_NOT_FOUND");
+        assertThat(failed.getFailureReason()).isNull();
+    }
+
+    @Test
+    void aResultBeforeTheSendsReplyPassesThroughSent() {
+        Transfer transfer = debitedMomo();
+
+        transfer.completeOnRail("rail-3");
+
+        assertThat(transfer.getStatus()).isEqualTo(TransferStatus.COMPLETED);
+        assertThat(transfer.getRailReference()).isEqualTo("rail-3");
+    }
+
+    @Test
+    void aFinishedPayoutCannotChangeAgain() {
+        Transfer transfer = debitedMomo();
+        transfer.reverse("REFUSED");
+
+        assertThatThrownBy(() -> transfer.completeOnRail("rail-4")).isInstanceOf(IllegalTransitionException.class);
+        assertThatThrownBy(() -> transfer.sentToRail("rail-4")).isInstanceOf(IllegalTransitionException.class);
+    }
+
+    private static Transfer debitedMomo() {
+        Transfer transfer = Transfer.toMomo(UUID.randomUUID(), "+233241234567", BigDecimal.TEN, null);
+        transfer.moveTo(TransferStatus.DEBITED);
+        return transfer;
+    }
 }

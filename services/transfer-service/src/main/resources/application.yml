@@ -30,6 +30,13 @@ spring:
             client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
             authorization-grant-type: client_credentials
             scope: internal.postings
+          # #53: payouts through momo-simulator, with the scope momo.
+          momo:
+            provider: paylink-auth
+            client-id: transfer-service
+            client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: momo
         provider:
           paylink-auth:
             token-uri: ${PAYLINK_AUTH_URL:http://localhost:9000}/oauth2/token
@@ -49,6 +56,16 @@ paylink:
     url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
     connect-timeout: 2s
     read-timeout: 5s
+  rails:
+    momo:
+      url: ${MOMO_URL:http://localhost:8085}
+      connect-timeout: 2s
+      read-timeout: 3s
+      # Shared with momo-simulator; created by deploy/scripts/dev-secrets.sh.
+      webhook-secret: ${MOMO_WEBHOOK_SECRET}
+      callback-tolerance: 5m
+      # account-service's MOMO_CLEARING (V4__clearing_accounts.sql).
+      clearing-account: 00000000-0000-0000-0000-000000000002
   # #52: Idempotency-Key on POST /transfers.
   idempotency:
     ttl: 24h

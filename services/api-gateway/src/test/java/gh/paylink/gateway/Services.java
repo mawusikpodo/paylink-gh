@@ -67,6 +67,8 @@ public final class Services {
             .withEnv("ACCOUNT_SERVICE_URL", "http://account-service:8081")
             .withEnv("PAYLINK_AUTH_URL", ISSUER)
             .withEnv("TRANSFER_SERVICE_CLIENT_SECRET", TRANSFER_SERVICE_SECRET)
+            // No momo-simulator here: payouts are tested in transfer-service; the secret is only required.
+            .withEnv("MOMO_WEBHOOK_SECRET", "momo-webhook-test-secret-not-for-real-use")
             .dependsOn(ACCOUNT_SERVICE);
 
     /** Its one-time codes go to its log (console delivery); {@link #lastCodeFor} reads them back. */
