@@ -14,7 +14,9 @@ import org.springframework.test.context.DynamicPropertySource;
         "spring.config.import=",
         // Inline, not dynamic, so a test class can swap it with @DynamicPropertySource.
         "spring.security.oauth2.client.registration.account-service.client-secret="
-                + Containers.TRANSFER_SERVICE_SECRET})
+                + Containers.TRANSFER_SERVICE_SECRET,
+        "spring.security.oauth2.client.registration.momo.client-secret=" + Containers.TRANSFER_SERVICE_SECRET,
+        "paylink.rails.momo.webhook-secret=" + Containers.MOMO_WEBHOOK_SECRET})
 public abstract class IntegrationTest {
 
     protected final AccountServiceApi accounts = new AccountServiceApi();

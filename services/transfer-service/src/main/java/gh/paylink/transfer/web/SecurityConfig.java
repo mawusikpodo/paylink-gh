@@ -19,6 +19,9 @@ public class SecurityConfig {
         resourceServer.apply(http).authorizeHttpRequests(requests -> requests
                 .requestMatchers(PayLinkResourceServer.PUBLIC_PATHS).permitAll()
                 .requestMatchers(HttpMethod.POST, "/transfers").hasRole("CUSTOMER")
+                // #53: the rail's callbacks carry an HMAC signature, checked by the controller, not a token.
+                // Internal: the gateway has no route to /internal/**.
+                .requestMatchers(HttpMethod.POST, "/internal/rails/momo/callbacks").permitAll()
                 .requestMatchers(HttpMethod.GET, "/transfers", "/transfers/*").hasAnyRole("CUSTOMER", "ADMIN")
                 .anyRequest().denyAll());
         return http.build();

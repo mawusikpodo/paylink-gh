@@ -52,11 +52,14 @@ paths:
     post:
       tags:
       - Transfers
-      summary: Send money from one wallet to another
-      description: "201 with a COMPLETED transfer. A refused transfer is stored as\
-        \ FAILED and returns the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with\
-        \ its transferId. 503 SERVICE_UNAVAILABLE means the outcome is not known yet:\
-        \ the transfer stays PENDING. Send an Idempotency-Key to retry safely."
+      summary: Send money from a wallet to another wallet or to a MoMo number
+      description: "WALLET: 201 with a COMPLETED transfer. MOMO: 202 once the wallet\
+        \ is debited; the transfer is SENT (or DEBITED while the rail is unreachable)\
+        \ and becomes COMPLETED, or REVERSED with the money back in the wallet, when\
+        \ MoMo reports the payout. A refused transfer is stored as FAILED and returns\
+        \ the refusal's problem (e.g. 422 INSUFFICIENT_FUNDS) with its transferId.\
+        \ 503 SERVICE_UNAVAILABLE means the outcome is not known yet: the transfer\
+        \ stays PENDING. Send an Idempotency-Key to retry safely."
       operationId: create
       parameters:
       - name: Idempotency-Key
@@ -113,12 +116,26 @@ components:
     CreateTransferRequest:
       type: object
       properties:
+        type:
+          type: string
+          description: WALLET (the default) or MOMO
+          enum:
+          - WALLET
+          - MOMO
+          example: WALLET
         sourceAccountId:
           type: string
           format: uuid
         destinationAccountId:
           type: string
           format: uuid
+          description: "The receiving wallet, for WALLET"
+        destinationPhone:
+          type: string
+          description: "The receiving MoMo number, for MOMO: +233 or 0 followed by\
+            \ nine digits"
+          example: "+233241234567"
+          pattern: "(\\+233|0)[0-9]{9}"
         amount:
           type: number
           example: 150.0
@@ -130,7 +147,6 @@ components:
           minLength: 0
       required:
       - amount
-      - destinationAccountId
       - sourceAccountId
     PageResponseTransferResponse:
       type: object
@@ -199,6 +215,7 @@ components:
           - ONBOARDING_STEP_NOT_ALLOWED
           - IDENTITY_ALREADY_REGISTERED
           - IDEMPOTENCY_KEY_IN_PROGRESS
+          - RAIL_RESULT_CONFLICT
           - OTP_EXPIRED
           - IDEMPOTENCY_KEY_REUSED
           - INSUFFICIENT_FUNDS
@@ -209,6 +226,10 @@ components:
           - SERVICE_UNAVAILABLE
           - INTERNAL_ERROR
         narration:
+          type: string
+        railReference:
+          type: string
+        railReason:
           type: string
         createdAt:
           type: string

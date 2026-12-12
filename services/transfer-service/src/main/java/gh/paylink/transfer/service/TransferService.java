@@ -10,28 +10,37 @@ import gh.paylink.transfer.client.PostingRequest;
 import gh.paylink.transfer.domain.Transfer;
 import gh.paylink.transfer.domain.TransferRepository;
 import gh.paylink.transfer.domain.TransferStatus;
+import gh.paylink.transfer.domain.TransferType;
 import gh.paylink.transfer.idempotency.IdempotencyKeys;
 import gh.paylink.transfer.idempotency.IdempotentRequest;
 import gh.paylink.transfer.idempotency.KeyInProgressException;
+import gh.paylink.transfer.rail.momo.MomoCallback;
+import gh.paylink.transfer.rail.momo.MomoClient;
+import gh.paylink.transfer.rail.momo.MomoProperties;
+import gh.paylink.transfer.rail.momo.MomoRejectedException;
+import gh.paylink.transfer.rail.momo.MomoUnavailableException;
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import java.sql.SQLException;
-import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs a transfer through its state machine. The remote call to account-service happens outside
- * any database transaction: the PENDING row is committed first, so a crash or timeout always
- * leaves a record to settle later. See docs/design/phase1-ledger-and-transfers.md.
+ * Runs a transfer through its state machine. Remote calls (account-service, the rails) happen
+ * outside any database transaction: the PENDING row is committed first, so a crash or timeout always
+ * leaves a record to settle later. See docs/design/phase1-ledger-and-transfers.md and
+ * docs/design/phase3-rails.md.
  */
 @Service
 public class TransferService {
@@ -42,17 +51,24 @@ public class TransferService {
     public record Result(Transfer transfer, boolean replayed) {
     }
 
+    /** What a rail callback did. */
+    public enum CallbackOutcome { APPLIED, DUPLICATE, IGNORED, UNKNOWN, CONFLICT, RETRY_LATER }
+
     private final TransferRepository transfers;
     private final AccountClient accounts;
     private final IdempotencyKeys keys;
     private final TransactionTemplate transaction;
+    private final MomoClient momo;
+    private final MomoProperties momoProperties;
 
     public TransferService(TransferRepository transfers, AccountClient accounts, IdempotencyKeys keys,
-                           TransactionTemplate transaction) {
+                           TransactionTemplate transaction, MomoClient momo, MomoProperties momoProperties) {
         this.transfers = transfers;
         this.accounts = accounts;
         this.keys = keys;
         this.transaction = transaction;
+        this.momo = momo;
+        this.momoProperties = momoProperties;
     }
 
     /**
@@ -82,19 +98,118 @@ public class TransferService {
      */
     public Result walletToWallet(@Nullable IdempotentRequest key, UUID source, UUID destination, BigDecimal amount,
                                  String narration) {
-        Transfer candidate = Transfer.walletToWallet(source, destination, amount, narration);
-        Transfer transfer;
-        if (key == null) {
-            transfer = transfers.save(candidate);
-        } else {
-            Optional<Transfer> created = createWithKey(key, candidate);
-            if (created.isEmpty()) {
-                Transfer earlier = replay(key).orElseThrow(() -> new KeyInProgressException(null));
-                return new Result(earlier, true);
+        return create(key, Transfer.walletToWallet(source, destination, amount, narration), transfer -> {
+            Transfer debited = debit(transfer, destination);
+            if (debited.getStatus() == TransferStatus.FAILED) {
+                return debited;
             }
-            transfer = created.get();
+            // A wallet posting debits and credits at once, so the transfer completes in one step.
+            debited.moveTo(TransferStatus.DEBITED);
+            debited.moveTo(TransferStatus.SENT);
+            debited.moveTo(TransferStatus.COMPLETED);
+            log.info("Transfer {} completed", debited.getId());
+            return transfers.save(debited);
+        });
+    }
+
+    /**
+     * Pays out to a MoMo number (#53): debits the wallet into MOMO_CLEARING, then asks the rail to
+     * pay with the transfer id as reference. Returns the transfer as SENT (the rail accepted it;
+     * its callback finishes it), DEBITED (no clear answer from the rail: it is sent again later),
+     * REVERSED (the rail refused it outright) or FAILED (the debit was refused).
+     *
+     * @throws TransferOutcomeUnknownException when account-service gave no clear answer to the debit
+     */
+    public Result toMomo(@Nullable IdempotentRequest key, UUID source, String msisdn, BigDecimal amount,
+                         String narration) {
+        return create(key, Transfer.toMomo(source, msisdn, amount, narration), transfer -> {
+            Transfer debited = debit(transfer, momoProperties.clearingAccount());
+            if (debited.getStatus() == TransferStatus.FAILED) {
+                return debited;
+            }
+            debited.moveTo(TransferStatus.DEBITED);
+            return sendToMomo(transfers.save(debited));
+        });
+    }
+
+    /** Applies a MoMo callback. Safe to repeat: a finished transfer is never changed again. */
+    public CallbackOutcome momoCallback(MomoCallback callback) {
+        Optional<Transfer> found = parse(callback.reference()).flatMap(transfers::findById)
+                .filter(t -> t.getType() == TransferType.MOMO);
+        if (found.isEmpty() || !"DISBURSEMENT".equals(callback.kind())) {
+            log.warn("MoMo callback for unknown reference {} ({})", callback.reference(), callback.kind());
+            return CallbackOutcome.UNKNOWN;
         }
-        return new Result(send(transfer, source, destination), false);
+        Transfer transfer = found.get();
+        String railReference = String.valueOf(callback.financialTransactionId());
+        if (transfer.getRailReference() != null && !transfer.getRailReference().equals(railReference)
+                || callback.amount() == null || new BigDecimal(callback.amount()).compareTo(transfer.getAmount()) != 0) {
+            log.error("MoMo callback for transfer {} does not match it (rail reference {}, amount {})",
+                    transfer.getId(), railReference, callback.amount());
+            return CallbackOutcome.CONFLICT;
+        }
+        if (transfer.getStatus().isTerminal()) {
+            boolean agrees = callback.paid() ? transfer.getStatus() == TransferStatus.COMPLETED
+                    : !callback.failed() || transfer.getStatus() == TransferStatus.REVERSED;
+            if (!agrees) {
+                log.error("MoMo says {} for transfer {}, already {}: an admin must look at it", callback.status(),
+                        transfer.getId(), transfer.getStatus());
+                return CallbackOutcome.CONFLICT;
+            }
+            log.info("Duplicate MoMo callback for transfer {} ignored", transfer.getId());
+            return CallbackOutcome.DUPLICATE;
+        }
+        if (transfer.getStatus() == TransferStatus.PENDING) {
+            log.error("MoMo callback for transfer {} before its debit was confirmed", transfer.getId());
+            return CallbackOutcome.CONFLICT;
+        }
+        if (callback.paid()) {
+            Transfer completed = update(transfer.getId(), t -> {
+                if (!t.getStatus().isTerminal()) {
+                    t.completeOnRail(railReference);
+                }
+            });
+            log.info("Transfer {} paid out by MoMo: {}", completed.getId(), completed.getStatus());
+            return CallbackOutcome.APPLIED;
+        }
+        if (callback.failed()) {
+            try {
+                reverse(transfer, callback.reason() == null ? "MOMO_FAILED" : callback.reason());
+                return CallbackOutcome.APPLIED;
+            } catch (AccountServiceUnavailableException | PostingNotSentException e) {
+                log.warn("Transfer {} failed at MoMo but its reversal is not posted yet: {}", transfer.getId(),
+                        e.getMessage());
+                return CallbackOutcome.RETRY_LATER;
+            }
+        }
+        return CallbackOutcome.IGNORED;
+    }
+
+    @Transactional(readOnly = true)
+    public Transfer get(UUID id) {
+        return transfers.findById(id)
+                .orElseThrow(() -> new PayLinkException(ErrorCode.TRANSFER_NOT_FOUND, "Transfer " + id + " does not exist"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Transfer> forAccount(UUID accountId, int page, int size) {
+        Sort newestFirst = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        return transfers.findBySourceAccountIdOrDestination(accountId, accountId.toString(),
+                PageRequest.of(page, size, newestFirst));
+    }
+
+    /** Stores the PENDING transfer (with its key, if any) and runs {@code steps}, or replays the key's transfer. */
+    private Result create(@Nullable IdempotentRequest key, Transfer candidate,
+                          java.util.function.UnaryOperator<Transfer> steps) {
+        if (key == null) {
+            return new Result(steps.apply(transfers.save(candidate)), false);
+        }
+        Optional<Transfer> created = createWithKey(key, candidate);
+        if (created.isEmpty()) {
+            Transfer earlier = replay(key).orElseThrow(() -> new KeyInProgressException(null));
+            return new Result(earlier, true);
+        }
+        return new Result(steps.apply(created.get()), false);
     }
 
     private Optional<Transfer> createWithKey(IdempotentRequest key, Transfer candidate) {
@@ -134,9 +249,15 @@ public class TransferService {
         return transfer;
     }
 
-    private Transfer send(Transfer transfer, UUID source, UUID destination) {
+    /**
+     * Posts the debit from the source wallet to {@code credit}. Returns the transfer still PENDING
+     * when it was posted, or saved as FAILED when it was refused.
+     */
+    private Transfer debit(Transfer transfer, UUID credit) {
         try {
-            accounts.post(PostingRequest.transfer(transfer.getId(), source, destination, transfer.getAmount()));
+            accounts.post(PostingRequest.transfer(transfer.getId(), transfer.getSourceAccountId(), credit,
+                    transfer.getAmount()));
+            return transfer;
         } catch (PostingRejectedException e) {
             log.info("Transfer {} failed: {}", transfer.getId(), e.code());
             transfer.fail(e.code());
@@ -150,24 +271,76 @@ public class TransferService {
             log.warn("Transfer {} left PENDING: {}", transfer.getId(), e.getMessage());
             throw new TransferOutcomeUnknownException(transfer.getId(), e);
         }
-        // A wallet posting debits and credits at once, so the transfer completes in one step.
-        transfer.moveTo(TransferStatus.DEBITED);
-        transfer.moveTo(TransferStatus.SENT);
-        transfer.moveTo(TransferStatus.COMPLETED);
-        log.info("Transfer {} completed", transfer.getId());
-        return transfers.save(transfer);
     }
 
-    @Transactional(readOnly = true)
-    public Transfer get(UUID id) {
-        return transfers.findById(id)
-                .orElseThrow(() -> new PayLinkException(ErrorCode.TRANSFER_NOT_FOUND, "Transfer " + id + " does not exist"));
+    private Transfer sendToMomo(Transfer transfer) {
+        try {
+            MomoClient.Disbursement accepted = momo.disburse(transfer.getId(), transfer.getDestination(),
+                    transfer.getAmount(), transfer.getNarration());
+            String railReference = String.valueOf(accepted.financialTransactionId());
+            // The callback may already have finished it: only a DEBITED transfer becomes SENT here.
+            Transfer sent = update(transfer.getId(), t -> {
+                if (t.getStatus() == TransferStatus.DEBITED) {
+                    t.sentToRail(railReference);
+                }
+            });
+            log.info("Transfer {} sent to MoMo as {}", sent.getId(), railReference);
+            return sent;
+        } catch (MomoRejectedException e) {
+            log.info("MoMo refused transfer {}: {}", transfer.getId(), e.reason());
+            try {
+                return reverse(transfer, e.reason());
+            } catch (AccountServiceUnavailableException | PostingNotSentException notPosted) {
+                log.warn("Transfer {} stays DEBITED until its reversal can be posted: {}", transfer.getId(),
+                        notPosted.getMessage());
+                return transfer;
+            }
+        } catch (MomoUnavailableException e) {
+            log.warn("Transfer {} stays DEBITED, MoMo gave no clear answer: {}", transfer.getId(), e.getMessage());
+            return transfer;
+        }
     }
 
-    @Transactional(readOnly = true)
-    public Page<Transfer> forAccount(UUID accountId, int page, int size) {
-        Sort newestFirst = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-        return transfers.findBySourceAccountIdOrDestination(accountId, accountId.toString(),
-                PageRequest.of(page, size, newestFirst));
+    /** Credits the wallet back from clearing (once per transfer, at the ledger), then marks it REVERSED. */
+    private Transfer reverse(Transfer transfer, String reason) {
+        try {
+            accounts.post(PostingRequest.reversal(transfer.getId(), momoProperties.clearingAccount(),
+                    transfer.getSourceAccountId(), transfer.getAmount()));
+        } catch (PostingRejectedException e) {
+            throw new IllegalStateException("account-service refused the reversal of transfer " + transfer.getId()
+                    + ": " + e.code(), e);
+        }
+        Transfer reversed = update(transfer.getId(), t -> {
+            if (!t.getStatus().isTerminal()) {
+                t.reverse(reason);
+            }
+        });
+        log.info("Transfer {} reversed: {}", reversed.getId(), reason);
+        return reversed;
+    }
+
+    /** Reads, changes and saves a transfer in one transaction; retried when another writer got there first. */
+    private Transfer update(UUID id, Consumer<Transfer> change) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return transaction.execute(status -> {
+                    Transfer transfer = get(id);
+                    change.accept(transfer);
+                    return transfers.saveAndFlush(transfer);
+                });
+            } catch (OptimisticLockingFailureException e) {
+                if (attempt == 3) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private static Optional<UUID> parse(String reference) {
+        try {
+            return Optional.of(UUID.fromString(reference));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Optional.empty();
+        }
     }
 }

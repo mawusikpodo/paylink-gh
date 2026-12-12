@@ -149,6 +149,23 @@ X-RateLimit-Remaining: 9
 
 {"id": "5d2f…", "type": "WALLET", "amount": 150.00, "currency": "GHS",
  "status": "COMPLETED", "narration": "Rent for December", …}</code></pre>
+  <h3>Customer: send money to a MoMo number</h3>
+  <pre><code>curl -s -i -H "Authorization: Bearer $CUSTOMER_TOKEN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 0c9e2f41-7b3a-4d6e-8f15-a2b4c6d8e0f1" \
+  -d '{"type": "MOMO", "sourceAccountId": "3f6c1a52-…", "destinationPhone": "0241234567",
+       "amount": 50.00, "narration": "Chop money"}' \
+  http://localhost:8080/api/v1/transfers</code></pre>
+  <pre><code>HTTP/1.1 202
+Location: /api/v1/transfers/9b7d…
+
+{"id": "9b7d…", "type": "MOMO", "destination": "+233241234567", "amount": 50.00,
+ "status": "SENT", "railReference": "e41c…", …}</code></pre>
+  <p>
+    The wallet is debited at once and the payout finishes a few seconds later: follow
+    <code>Location</code> until the status is <code>COMPLETED</code>, or <code>REVERSED</code> with
+    the money back in the wallet and <code>railReason</code> saying why. <code>DEBITED</code> means
+    MoMo could not be reached yet; PayLink sends it again, never twice.
+  </p>
   <p>
     Amounts are decimal GHS with at most two places. The source must be one of the caller's own
     wallets. A refused transfer is still recorded: follow its <code>Location</code> to see why it

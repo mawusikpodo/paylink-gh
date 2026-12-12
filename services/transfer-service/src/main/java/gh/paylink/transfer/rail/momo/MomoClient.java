@@ -1,0 +1,82 @@
+package gh.paylink.transfer.rail.momo;
+
+import gh.paylink.common.security.ServiceTokens;
+import java.math.BigDecimal;
+import java.net.http.HttpClient;
+import java.util.UUID;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * Pays out to MoMo numbers through momo-simulator, with transfer-service's own token for the scope
+ * {@code momo} (fetched and refreshed by the shared token manager). The transfer id is the reference,
+ * so sending again never pays twice.
+ */
+@Component
+public class MomoClient {
+
+    /** The registration under {@code spring.security.oauth2.client.registration}. */
+    public static final String REGISTRATION = "momo";
+
+    record DisbursementRequest(String reference, String msisdn, BigDecimal amount, String currency, String note) {
+    }
+
+    /** The fields of momo-simulator's answer we use. */
+    public record Disbursement(UUID financialTransactionId, String reference, String status, String reason) {
+    }
+
+    record RemoteProblem(String code, String detail) {
+    }
+
+    private final RestClient http;
+
+    public MomoClient(MomoProperties properties, RestClient.Builder builder,
+                      OAuth2AuthorizedClientManager serviceTokenManager, OAuth2AuthorizedClientService serviceTokens) {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build());
+        factory.setReadTimeout(properties.readTimeout());
+        this.http = builder.clone()
+                .baseUrl(properties.url().toString())
+                .requestFactory(factory)
+                .requestInterceptor(ServiceTokens.interceptor(serviceTokenManager, serviceTokens, REGISTRATION,
+                        "transfer-service"))
+                .build();
+    }
+
+    /**
+     * Asks the rail to pay out. 202 (new) and 200 (the reference was sent before) both mean accepted.
+     *
+     * @throws MomoRejectedException    when the rail refuses it (4xx)
+     * @throws MomoUnavailableException when there is no clear answer
+     */
+    public Disbursement disburse(UUID transferId, String msisdn, BigDecimal amount, String note) {
+        try {
+            return http.post()
+                    .uri("/disbursements")
+                    .body(new DisbursementRequest(transferId.toString(), msisdn, amount, "GHS", note))
+                    .exchange((request, response) -> {
+                        HttpStatusCode status = response.getStatusCode();
+                        if (status.is2xxSuccessful()) {
+                            return response.bodyTo(Disbursement.class);
+                        }
+                        if (status.is4xxClientError() && status.value() != 401 && status.value() != 403) {
+                            RemoteProblem problem = response.bodyTo(RemoteProblem.class);
+                            throw new MomoRejectedException(problem == null || problem.code() == null
+                                    ? "MOMO_REFUSED" : problem.code(), problem == null ? null : problem.detail());
+                        }
+                        // 401/403 is our credentials, not the payout; 5xx is the rail. Neither is a refusal.
+                        throw new MomoUnavailableException("momo-simulator answered " + status, null);
+                    });
+        } catch (OAuth2AuthorizationException e) {
+            throw new MomoUnavailableException("No token for momo-simulator: " + e.getError().getErrorCode(), e);
+        } catch (RestClientException e) {
+            throw new MomoUnavailableException("momo-simulator did not answer: " + e.getMessage(), e);
+        }
+    }
+}

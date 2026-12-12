@@ -8,8 +8,8 @@ Update this at the end of every working session so the next one starts where thi
 
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
-Merged: #51 (ghipss-simulator, PR #62). #52, idempotency keys, is in review on branch
-`feat/52-idempotency-keys`.
+Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63). #53, MoMo transfers, is
+in review on branch `feat/53-momo-transfers`.
 
 Phase 2 is complete, stretch stories included: #19 to #33 merged (PRs #34 to #48); the developer
 portal is live at https://mawusikpodo.github.io/paylink-gh/.
@@ -188,6 +188,14 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   409 with `Retry-After: 1` (also after a 2 s lock wait). Keys last 24 h; an hourly job deletes them.
   100 parallel requests with one key made one transfer and one debit. The gateway's CORS allows the
   header and exposes the marker; the portal documents it. Build: 391 tests (187 unit, 204 integration)
+- 2026-12-12: #53, MoMo transfers: `POST /transfers` with `type` MOMO and `destinationPhone` debits
+  the wallet into `MOMO_CLEARING` (account-service V4, with `GHIPSS_CLEARING`), sends the payout to
+  momo-simulator with the transfer id as reference and its own `momo` token, and answers 202 SENT.
+  The signed callback (`/internal/rails/momo/callbacks`) completes it, or reverses the debit.
+  Duplicates change nothing; contradictions are 409 and logged. Tested against the real simulator
+  jar, which calls back into the test. Found on the way: the simulators crashed at startup on the
+  JRE image (`RandomGenerator.getDefault()` needs `jdk.random`); fixed in simulator-support.
+  Build: 405 tests (193 unit, 212 integration)
 
 ## Next
 
@@ -197,7 +205,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Merge the #52 PR. Suggested order after it: #53 MoMo transfers, #54 bank transfers, #55 Resilience4j, #56 outbox,
+- [ ] Merge the #53 PR. Suggested order after it: #54 bank transfers, #55 Resilience4j, #56 outbox,
       #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and

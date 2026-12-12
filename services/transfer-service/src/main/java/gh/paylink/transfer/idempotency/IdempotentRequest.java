@@ -22,10 +22,16 @@ public record IdempotentRequest(String caller, UUID key, String requestHash) {
 
     public static IdempotentRequest walletTransfer(String caller, UUID key, UUID source, UUID destination,
                                                    BigDecimal amount, String narration) {
+        return transfer(caller, key, "WALLET", source, destination.toString(), amount, narration);
+    }
+
+    /** {@code destination} as stored: a wallet id, or a MoMo number in {@code +233} form. */
+    public static IdempotentRequest transfer(String caller, UUID key, String type, UUID source, String destination,
+                                             BigDecimal amount, String narration) {
         Map<String, Object> fields = new TreeMap<>();
-        fields.put("type", "WALLET");
+        fields.put("type", type);
         fields.put("source", source.toString());
-        fields.put("destination", destination.toString());
+        fields.put("destination", destination);
         fields.put("amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         fields.put("narration", narration);
         return new IdempotentRequest(caller, key, sha256(JSON.writeValueAsString(fields)));
