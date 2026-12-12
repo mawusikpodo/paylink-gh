@@ -176,6 +176,14 @@ rail's id (`rail_reference`) and, when reversed, its reason (`rail_reason`). `MO
 | Circuit breaker | 50% failures over the last 20 calls, open 30 s, 3 trial calls | same | Stops piling requests onto a rail that is down |
 | Bulkhead | 20 concurrent calls | 10 | One slow rail cannot take every request thread |
 
+As built (#55): Resilience4j's core modules, configured in code from `paylink.resilience.rails.*`
+(`RailGuards`), not its Spring Boot integration. Retry is the outermost layer, so each attempt counts
+in the breaker; 401/403 and a missing token are not retried (our credentials, not the rail), and a
+4xx refusal is ignored by the breaker (the rail is working). The time limit runs the call on a
+virtual thread, carrying the correlation ID. `RailDispatchJob` sends DEBITED rail transfers older
+than 10 s every 5 s while their breaker allows calls; this is the dispatch job the MoMo diagram
+refers to. Runbook: [rail-outage.md](../runbooks/rail-outage.md).
+
 Breaker state, retries and calls are Micrometer metrics per rail. The flag
 `paylink.transfers.protections.enabled=false` turns off retries and idempotency keys for the
 before-and-after measurement only.

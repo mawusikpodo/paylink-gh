@@ -81,6 +81,37 @@ paylink:
       poll-interval: ${GHIPSS_POLL_INTERVAL:15s}
       # account-service's GHIPSS_CLEARING (V4__clearing_accounts.sql).
       clearing-account: 00000000-0000-0000-0000-000000000003
+  # #55: protections around the rails. Each rail's calls are retried (timeouts and 5xx only, same
+  # reference), limited in time and concurrency, and cut off by a circuit breaker; transfers the
+  # rail did not take stay DEBITED until the dispatch job sends them. See docs/design/phase3-rails.md.
+  resilience:
+    dispatch-interval: 5s
+    dispatch-after: 10s
+    rails:
+      momo:
+        time-limit: 3s
+        max-attempts: 3
+        initial-backoff: 200ms
+        failure-rate-threshold: 50
+        sliding-window: 20
+        open-duration: 30s
+        half-open-calls: 3
+        max-concurrent-calls: 20
+        bulkhead-wait: 500ms
+      ghipss:
+        time-limit: 3s
+        max-attempts: 3
+        initial-backoff: 200ms
+        failure-rate-threshold: 50
+        sliding-window: 20
+        open-duration: 30s
+        half-open-calls: 3
+        max-concurrent-calls: 10
+        bulkhead-wait: 500ms
+  transfers:
+    protections:
+      # false only for the before-and-after measurement (#59): no retries, idempotency keys ignored.
+      enabled: ${PAYLINK_PROTECTIONS_ENABLED:true}
   # #52: Idempotency-Key on POST /transfers.
   idempotency:
     ttl: 24h
