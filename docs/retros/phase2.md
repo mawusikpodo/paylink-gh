@@ -83,5 +83,86 @@ transfer-service 90%, common 81% (common's own unit tests only; the services exe
 
 ## Your notes
 
-<!-- Add your own view: what you learned, what you would explain differently in an interview,
-     anything that felt slow or unclear. -->
+### Interview questions on Phase 2
+
+Claude drafted these answers from the code, ADR 003 and the design notes. Check each one, and
+rewrite it in your own words once you can say it without looking. Mark the ones to go over again.
+
+**1. Why does the web app use Authorization Code with PKCE, and the services Client Credentials?**
+A browser app can't keep a secret: anyone can read its JavaScript. So `paylink-web` is a public
+client with no secret. PKCE replaces the secret. On login the app makes a random code verifier and
+sends only its SHA-256 hash (the code challenge). When it swaps the authorization code for tokens, it
+sends the verifier, and auth-service checks it matches the hash. Someone who steals the code from the
+redirect can't use it without the verifier. Services run on our servers, can keep a secret, and act
+for themselves rather than a user, so they use Client Credentials: client id and secret for a token.
+
+**2. How does a service check a token without calling auth-service each time?**
+Tokens are JWTs signed with auth-service's RSA private key (RS256). Each resource server fetches the
+public keys once from the JWKS endpoint, caches them, and checks the signature, expiry and issuer
+locally. The token's `kid` header says which key signed it.
+
+**3. Why are access tokens 15 minutes, and what are refresh tokens for?**
+A JWT can't be revoked before it expires, because services check it alone. Keeping it short limits
+what a stolen token can do. The refresh token gets a new access token without logging in again. It
+rotates on every use (the old one stops working) and has a hard cap of 8 hours from login, so a
+stolen refresh token has a limited life. Known gap: we don't yet detect a replayed old refresh token
+(reuse detection); ADR 003 says to close it before the web app ships.
+
+**4. How do you rotate the signing key without downtime?**
+Publish the new public key in the JWKS next to the old one. Wait until every service has refreshed
+its cache, then sign with the new key. Remove the old key once the last token it signed has expired.
+Open item: the JWKS holds one key today, so this hasn't been done yet.
+
+**5. Why does a customer get 403 for an account that doesn't exist, not 404?**
+So nobody can probe for accounts. If "not yours" gave 403 and "doesn't exist" gave 404, an attacker
+could find real account ids by trying them. Both give the same answer. Transfers do the same the
+other way round: one that isn't yours is 404, like one that doesn't exist.
+
+**6. Why does transfer-service use two different tokens?**
+To check the customer owns the source wallet, it forwards the customer's own token to
+`GET /accounts/{id}`, so account-service applies the customer's rights, not the service's. To post to
+the ledger, it uses its own Client Credentials token with the `internal.postings` scope. A customer
+token never has that scope, so a customer can't post ledger entries even by calling
+account-service directly.
+
+**7. What is a correlation ID for, and why does the gateway check it?**
+One ID follows a request through the gateway, transfer-service and account-service, so on-call can
+find every log line for one transfer. A filter, first in the chain, reads `X-Correlation-Id` or makes
+one, puts it in the logging context and passes it on outgoing calls. A client's value is kept only if
+it is 1 to 64 letters, digits or dashes, so nobody can inject text into our logs.
+
+**8. How does the transfer rate limit work, and what happens when Redis is down?**
+A token bucket per customer (the token's `sub`) in Redis: 10 tokens, one back every 6 seconds. The
+11th transfer in a minute gets 429 with `Retry-After`. Redis holds the buckets so every gateway
+instance shares them. If Redis is down, the limit fails open: transfers go through unlimited and a
+warning is logged. The reason is that a cache outage shouldn't stop all payments, and the services
+still check every request. A bank's risk team may prefer fail-closed; it's a one-line change.
+
+**9. Why Spring Cloud Gateway and not Kong?**
+We built one route behind Kong to compare. Kong's open-source `jwt` plugin takes a fixed public key
+instead of the JWKS, so key rotation becomes a manual step. It checks neither the issuer nor scopes.
+Its rate limit counts in fixed minute windows, and its errors aren't our problem format. Our gateway
+does all of these and is tested with the services. Kong would make sense with many teams and APIs to
+manage, or with its paid plugins. See `docs/design/kong.md`.
+
+**10. How are one-time codes stored, and why not in plain text?**
+As an HMAC-SHA256 keyed with a server secret (`ONBOARDING_OTP_KEY`) and bound to the sign-up id.
+Someone who reads the database can't recover the codes or reuse a stored value on another sign-up.
+Codes last 5 minutes, and the fifth wrong code locks the sign-up. A row lock stops parallel guesses
+from getting more than 5 tries.
+
+**11. How do you know personal data stays out of the logs?**
+`PersonalDataLogIT` runs a whole onboarding, failures included, then searches every log line for the
+name, phone number, Ghana Card number and birth date it used. The rule is tested, not just stated.
+
+**12. Why does each service have its own database?**
+A service can change its schema without breaking others, and one service can't corrupt another's
+data. Other services get its data only through its API or events. The cost: no joins across services
+and no transaction across them. That's why Phase 3 needs idempotency keys and the outbox.
+
+### My own reflections
+
+- What was new to me:
+- What I'd explain differently:
+- What felt slow or unclear:
+- One habit to keep, one to drop:
