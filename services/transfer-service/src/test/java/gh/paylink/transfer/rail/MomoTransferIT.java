@@ -8,6 +8,7 @@ import gh.paylink.transfer.AccountServiceApi;
 import gh.paylink.transfer.Containers;
 import gh.paylink.transfer.IntegrationTest;
 import gh.paylink.transfer.MomoRail;
+import gh.paylink.transfer.OutboxRows;
 import gh.paylink.transfer.rail.momo.MomoWebhook;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -53,6 +55,9 @@ class MomoTransferIT extends IntegrationTest {
     @Autowired
     private MockMvcTester mvc;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     private final UUID amaLogin = UUID.randomUUID();
     private final String ama = TOKENS.customer(amaLogin);
 
@@ -80,6 +85,7 @@ class MomoTransferIT extends IntegrationTest {
         awaitStatus(id, "COMPLETED");
         assertThat(accounts.balance(wallet)).isEqualByComparingTo("70.00");
         assertThat(railStatus(id)).isEqualTo("SUCCESSFUL");
+        assertThat(OutboxRows.statuses(jdbc, id)).containsExactly("PENDING", "DEBITED", "SENT", "COMPLETED");
     }
 
     @Test
@@ -92,6 +98,7 @@ class MomoTransferIT extends IntegrationTest {
         MvcTestResult reversed = awaitStatus(id, "REVERSED");
         assertThat(reversed).bodyJson().hasPathSatisfying("$.railReason", v -> v.assertThat().isNotNull());
         assertThat(accounts.balance(wallet)).isEqualByComparingTo("100.00");
+        assertThat(OutboxRows.statuses(jdbc, id)).containsExactly("PENDING", "DEBITED", "SENT", "REVERSED");
     }
 
     @Test
@@ -111,6 +118,8 @@ class MomoTransferIT extends IntegrationTest {
         assertThat(get("/transfers/" + id)).bodyJson()
                 .hasPathSatisfying("$.status", v -> v.assertThat().isEqualTo("COMPLETED"));
         assertThat(accounts.balance(wallet)).isEqualByComparingTo("75.00");
+        assertThat(OutboxRows.statuses(jdbc, id)).as("no event for a duplicate callback")
+                .containsExactly("PENDING", "DEBITED", "SENT", "COMPLETED");
     }
 
     @Test

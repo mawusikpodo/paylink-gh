@@ -9,7 +9,8 @@ Update this at the end of every working session so the next one starts where thi
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
 Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
-#64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66). Next: #56, the outbox.
+#64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66). #56, the outbox, is on branch
+`feat/56-outbox`.
 
 Phase 2 is closed, stretch stories included: #19 to #33 merged (PRs #34 to #48), retro final in
 `docs/retros/phase2.md` (only your own notes are missing); the developer
@@ -210,6 +211,18 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `PAYLINK_PROTECTIONS_ENABLED=false` turns retries and idempotency keys off for #59's measurement.
   Metrics: `resilience4j.*` tagged by rail, `paylink.rails.dispatch`. Runbook `rail-outage.md`.
   Build: 426 tests (200 unit, 226 integration)
+- 2026-12-13: #56, transactional outbox: `outbox` table (transfer-service V4). `Transfer` records a
+  `TransferStatusChanged` at creation and in every transition; Spring Data publishes it inside the
+  save's transaction and `OutboxWriter` (`MANDATORY`) stores it, so no status changes without its
+  event. `OutboxPublisher` sends unsent rows every 500 ms under a Postgres advisory lock, in id
+  order, keyed by transfer id, with `X-Correlation-Id` as a header, waiting for each acknowledgement
+  and stopping at the first failure; it creates the topic (3 partitions) when it first reaches
+  Kafka, so the service starts without it. Sent rows go after 7 days. Contract:
+  `docs/api/transfer-events.md` and `transfer-events.v1.schema.json` (a unit test keeps them in
+  step). `OutboxIT` pauses Kafka: transfers still complete, events wait, then arrive in order; it
+  found that a send timed out during the outage can still arrive, so events are at least once and
+  consumers drop repeats by `eventId`. MoMo and bank ITs check each path's exact events. Runbook
+  `kafka-outage.md`. Build: 439 tests (207 unit, 232 integration)
 
 ## Next
 
@@ -219,7 +232,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 3 order: #56 outbox,
+- [ ] Phase 3 order after #56:
       #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and

@@ -17,7 +17,12 @@ import org.springframework.test.context.DynamicPropertySource;
                 + Containers.TRANSFER_SERVICE_SECRET,
         "spring.security.oauth2.client.registration.momo.client-secret=" + Containers.TRANSFER_SERVICE_SECRET,
         "spring.security.oauth2.client.registration.ghipss.client-secret=" + Containers.TRANSFER_SERVICE_SECRET,
-        "paylink.rails.momo.webhook-secret=" + Containers.MOMO_WEBHOOK_SECRET})
+        "paylink.rails.momo.webhook-secret=" + Containers.MOMO_WEBHOOK_SECRET,
+        // A paused Kafka fails a send in about 3 s, so the outage test does not wait 10 s a round.
+        "spring.kafka.producer.properties.max.block.ms=2000",
+        "spring.kafka.producer.properties.request.timeout.ms=2000",
+        "spring.kafka.producer.properties.delivery.timeout.ms=3000",
+        "paylink.outbox.send-timeout=5s"})
 public abstract class IntegrationTest {
 
     protected final AccountServiceApi accounts = new AccountServiceApi();
@@ -30,6 +35,7 @@ public abstract class IntegrationTest {
         registry.add("spring.datasource.username", Containers.POSTGRES::getUsername);
         registry.add("spring.datasource.password", Containers.POSTGRES::getPassword);
         registry.add("paylink.account-service.url", Containers::accountServiceUrl);
+        registry.add("spring.kafka.bootstrap-servers", Containers.KAFKA::getBootstrapServers);
         // Tokens: validated against the real auth-service's keys; transfer-service's own token is
         // fetched from it.
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> Containers.authServiceUrl() + "/oauth2/jwks");

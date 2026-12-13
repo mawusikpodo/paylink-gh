@@ -2,6 +2,7 @@ package gh.paylink.transfer.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import gh.paylink.common.ErrorCode;
 import java.math.BigDecimal;
@@ -122,5 +123,61 @@ class TransferTest {
         Transfer transfer = Transfer.toMomo(UUID.randomUUID(), "+233241234567", BigDecimal.TEN, null);
         transfer.moveTo(TransferStatus.DEBITED);
         return transfer;
+    }
+
+    // #56: every status change leaves an event for the outbox.
+
+    @Test
+    void creationAndEveryStatusChangeRecordAnEventInOrder() {
+        transfer.moveTo(TransferStatus.DEBITED);
+        transfer.moveTo(TransferStatus.SENT);
+        transfer.moveTo(TransferStatus.COMPLETED);
+
+        assertThat(transfer.domainEvents())
+                .extracting(TransferStatusChanged::previousStatus, TransferStatusChanged::status)
+                .containsExactly(
+                        tuple(null, TransferStatus.PENDING),
+                        tuple(TransferStatus.PENDING, TransferStatus.DEBITED),
+                        tuple(TransferStatus.DEBITED, TransferStatus.SENT),
+                        tuple(TransferStatus.SENT, TransferStatus.COMPLETED));
+        assertThat(transfer.domainEvents()).allSatisfy(event -> {
+            assertThat(event.transferId()).isEqualTo(transfer.getId());
+            assertThat(event.type()).isEqualTo(TransferType.WALLET);
+            assertThat(event.sourceAccountId()).isEqualTo(ama);
+            assertThat(event.amount()).isEqualByComparingTo("50.00");
+            assertThat(event.currency()).isEqualTo("GHS");
+        });
+        assertThat(transfer.domainEvents()).extracting(TransferStatusChanged::eventId).doesNotHaveDuplicates();
+        assertThat(transfer.domainEvents().stream().toList().getLast().occurredAt()).isEqualTo(transfer.getUpdatedAt());
+    }
+
+    @Test
+    void publishedEventsAreClearedSoNoneIsStoredTwice() {
+        transfer.clearDomainEvents();
+        transfer.fail(ErrorCode.INSUFFICIENT_FUNDS);
+
+        assertThat(transfer.domainEvents())
+                .extracting(TransferStatusChanged::previousStatus, TransferStatusChanged::status)
+                .containsExactly(tuple(TransferStatus.PENDING, TransferStatus.FAILED));
+    }
+
+    @Test
+    void aRefusedTransitionRecordsNothing() {
+        transfer.clearDomainEvents();
+
+        assertThatThrownBy(() -> transfer.moveTo(TransferStatus.COMPLETED)).isInstanceOf(IllegalTransitionException.class);
+        assertThat(transfer.domainEvents()).isEmpty();
+    }
+
+    @Test
+    void aRailResultBeforeTheSendReplyRecordsBothSteps() {
+        Transfer momo = Transfer.toMomo(ama, "+233241234567", new BigDecimal("30.00"), null);
+        momo.moveTo(TransferStatus.DEBITED);
+        momo.clearDomainEvents();
+
+        momo.completeOnRail("123");
+
+        assertThat(momo.domainEvents()).extracting(TransferStatusChanged::status)
+                .containsExactly(TransferStatus.SENT, TransferStatus.COMPLETED);
     }
 }
