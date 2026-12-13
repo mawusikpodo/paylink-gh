@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import gh.paylink.transfer.GhipssRail;
 import gh.paylink.transfer.IntegrationTest;
+import gh.paylink.transfer.OutboxRows;
 import gh.paylink.transfer.rail.ghipss.BankStatusJob;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -40,6 +42,9 @@ class BankTransferIT extends IntegrationTest {
 
     @Autowired
     private MockMvcTester mvc;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Autowired
     private BankStatusJob statusJob;
@@ -90,6 +95,7 @@ class BankTransferIT extends IntegrationTest {
         assertThat(accounts.balance(GHIPSS_CLEARING).subtract(clearingBefore)).isEqualByComparingTo("150.00");
         awaitStatus(json(sent, "$.id"), "COMPLETED");
         assertThat(accounts.balance(wallet)).isEqualByComparingTo("350.00");
+        assertThat(OutboxRows.statuses(jdbc, json(sent, "$.id"))).containsExactly("PENDING", "DEBITED", "SENT", "COMPLETED");
     }
 
     @Test
@@ -103,15 +109,19 @@ class BankTransferIT extends IntegrationTest {
                 .hasPathSatisfying("$.railReason", v -> v.assertThat().isEqualTo("BENEFICIARY_BANK_DECLINED"));
         statusJob.checkSentTransfers();
         assertThat(accounts.balance(wallet)).isEqualByComparingTo("100.00");
+        assertThat(OutboxRows.statuses(jdbc, id)).as("reversed once, so one REVERSED event")
+                .containsExactly("PENDING", "DEBITED", "SENT", "REVERSED");
     }
 
     @Test
     void aClosedOrUnknownAccountIsRefusedAndTheWalletCreditedBackAtOnce() {
         UUID wallet = accounts.newWallet(amaLogin, "100.00");
 
-        assertThat(bank(wallet, CLOSED_BANK, CLOSED_ACCOUNT, "20.00", null)).hasStatus(202).bodyJson()
+        MvcTestResult closed = bank(wallet, CLOSED_BANK, CLOSED_ACCOUNT, "20.00", null);
+        assertThat(closed).hasStatus(202).bodyJson()
                 .hasPathSatisfying("$.status", v -> v.assertThat().isEqualTo("REVERSED"))
                 .hasPathSatisfying("$.railReason", v -> v.assertThat().isEqualTo("ACCOUNT_NOT_ACTIVE"));
+        assertThat(OutboxRows.statuses(jdbc, json(closed, "$.id"))).containsExactly("PENDING", "DEBITED", "REVERSED");
         assertThat(bank(wallet, BANK, "9999999999999", "20.00", null)).hasStatus(202).bodyJson()
                 .hasPathSatisfying("$.status", v -> v.assertThat().isEqualTo("REVERSED"))
                 .hasPathSatisfying("$.railReason", v -> v.assertThat().isEqualTo("ACCOUNT_NOT_FOUND"));

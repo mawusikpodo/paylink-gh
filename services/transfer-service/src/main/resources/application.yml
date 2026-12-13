@@ -51,6 +51,24 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  # #56: transfer events. Transfers never wait for Kafka: events wait in the outbox instead, so
+  # the producer gives up quickly and the publisher tries again next round.
+  kafka:
+    # KAFKA_PORT is docker-compose's (deploy/.env); containers and clusters set KAFKA_BOOTSTRAP_SERVERS.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:${KAFKA_PORT:9092}}
+    admin:
+      # OutboxPublisher creates the topic when it first reaches Kafka; startup never waits for it.
+      auto-create: false
+      operation-timeout: 5s
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
 
 management:
   endpoints:
@@ -112,6 +130,16 @@ paylink:
     protections:
       # false only for the before-and-after measurement (#59): no retries, idempotency keys ignored.
       enabled: ${PAYLINK_PROTECTIONS_ENABLED:true}
+  # #56: transactional outbox to Kafka. See docs/api/transfer-events.md.
+  outbox:
+    topic: transfer-events
+    partitions: 3
+    replicas: ${KAFKA_REPLICAS:1}
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s
+    retention: 7d
+    cleanup-interval: 1h
   # #52: Idempotency-Key on POST /transfers.
   idempotency:
     ttl: 24h
