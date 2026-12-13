@@ -115,6 +115,27 @@ flowchart LR
 Each job takes its transfers with `SELECT … FOR UPDATE SKIP LOCKED`, so two instances never work on
 the same transfer.
 
+Decided while building (#58):
+
+- **A `SENT` transfer the rail does not know is flagged at once, not sent again.** The rail accepted
+  it and gave it its own id; sending again would make a second rail transaction with a new id,
+  which the callback check then refuses as a conflict, and it might pay twice if the rail's data
+  comes back. A rail losing an accepted payout is an incident for a person. A rail that reports a
+  different id is flagged too.
+- **A `SENT` transfer still processing after 30 minutes is flagged**, so it cannot wait unnoticed.
+- **`DEBITED` stays with `RailDispatchJob`** (#55), which already sends those after 10 s.
+- **One run at a time, by advisory lock, instead of `SKIP LOCKED`** (the story asks for a lock).
+  Each transfer is settled in its own transaction around calls to account-service and the rails,
+  and holding row locks across those calls would block the request and callback paths. The lock is
+  a session lock on a connection the run keeps, so it is released if the instance dies.
+- **A flag is two columns, not a status** (`flagged_at`, `flag_reason`, V5): the state machine
+  stays as it is, no event is sent, and an admin's decision later moves the transfer on normally.
+  There is no admin endpoint yet; the runbook says how to settle one until Phase 8.
+- **The simulator gained a fault: `lostCallbackRate`** (momo-simulator). It settles a payout and
+  never sends its callback, which is how the job is tested, and what #59 needs to measure.
+- In tests, the scheduled run is off (`src/test/resources/application.properties`): every cached
+  test context shares one database, and one context's run would settle another test's transfers.
+
 ## Idempotency keys (#52)
 
 ```sql

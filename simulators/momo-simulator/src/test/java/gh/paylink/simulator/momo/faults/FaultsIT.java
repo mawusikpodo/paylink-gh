@@ -31,6 +31,8 @@ class FaultsIT extends IntegrationTest {
         assertThat(changed.statusCode()).isEqualTo(200);
         assertThat(faults.current()).isEqualTo(new Faults(0.15, 0.05, 0.1, Duration.ofSeconds(2), 0, 0));
         assertThat(adminPost("/admin/faults", "{\"rejectionRate\": 1.5}").statusCode()).isEqualTo(400);
+        assertThat(adminPost("/admin/faults", "{\"lostCallbackRate\": 0.5}").statusCode()).isEqualTo(200);
+        assertThat(faults.current().lostCallbackRate()).isEqualTo(0.5);
         assertThat(faults.current().rejectionRate()).isZero();
 
         HttpResponse<String> reset = http.send(HttpRequest.newBuilder(admin("/admin/faults")).DELETE().build(),
@@ -136,6 +138,21 @@ class FaultsIT extends IntegrationTest {
 
         await().atMost(Duration.ofSeconds(10)).until(() -> "ABANDONED".equals(callbackStatus(reference)));
         assertThat(CALLBACKS.callbacksFor(reference)).hasSize(3); // callback-max-attempts
+    }
+
+    @Test
+    void aLostCallbackIsNeverSentButTheStatusQueryKnowsTheResult() throws Exception {
+        String reference = newReference();
+        faults.set(new Faults(0, 0, 0, Duration.ZERO, 0, 0, 1));
+
+        post("/disbursements", CLIENT, payment(reference, newMsisdn(), "10"));
+
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> "SUCCESSFUL".equals(json(get("/disbursements/" + reference, CLIENT), "$.status")));
+        assertThat(callbackStatus(reference)).isEqualTo("ABANDONED");
+        Thread.sleep(1000); // a callback would have gone out within the poll interval
+        assertThat(CALLBACKS.callbacksFor(reference)).isEmpty();
+        assertThat(callbackColumn(reference, "callbacks_sent")).isZero();
     }
 
     private List<Received> awaitCallbacks(String reference, int count) {

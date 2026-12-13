@@ -130,6 +130,13 @@ paylink:
     protections:
       # false only for the before-and-after measurement (#59): no retries, idempotency keys ignored.
       enabled: ${PAYLINK_PROTECTIONS_ENABLED:true}
+  # #58: stuck transfers, settled or flagged for an admin. See docs/runbooks/stuck-transfers.md.
+  reconciliation:
+    interval: 30s
+    pending-after: 1m
+    sent-after: 5m
+    flag-after: 30m
+    batch-size: 50
   # #56: transactional outbox to Kafka. See docs/api/transfer-events.md.
   outbox:
     topic: transfer-events

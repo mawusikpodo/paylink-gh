@@ -42,13 +42,14 @@ class FaultInjectorTest {
 
     @Test
     void noFaultsByDefault() {
-        FaultInjector injector = new FaultInjector(draws(0.0, 0.0, 0.0, 0.0));
+        FaultInjector injector = new FaultInjector(draws(0.0, 0.0, 0.0, 0.0, 0.0));
 
         assertThat(injector.current()).isEqualTo(Faults.NONE);
         assertThat(injector.nextCall()).isEqualTo(Outcome.NORMAL);
         assertThat(injector.nextLatency()).isZero();
         assertThat(injector.nextRejection()).isFalse();
         assertThat(injector.nextDuplicateCallback()).isFalse();
+        assertThat(injector.nextLostCallback()).isFalse();
     }
 
     @Test

@@ -77,6 +77,10 @@ public class FaultInjector {
         return random.nextDouble() < current.get().duplicateCallbackRate();
     }
 
+    public boolean nextLostCallback() {
+        return random.nextDouble() < current.get().lostCallbackRate();
+    }
+
     private static void pause(Duration delay) {
         if (delay.isZero()) {
             return;

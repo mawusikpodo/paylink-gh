@@ -187,6 +187,22 @@ in parallel, which reorders one transfer's events. The cost is one sender at a t
 that is too slow, use one lock per Kafka partition. `OutboxIT.oneInstanceSendsAtATime` holds the lock
 from another connection and shows nothing is sent until it is released.
 
+**15. How does PayLink settle a transfer that got stuck?** (Phase 3, #58)
+Messages between transfer-service, the ledger and the rails get lost: a debit's reply times out
+(the transfer stays PENDING), or MoMo pays but its callback never arrives (it stays SENT). Marking
+them failed after a timeout is wrong: the debit may land later, and a refund on top would take money
+out of the ledger. So unclear outcomes roll forward, never back (ADR 004). Every 30 s a job, one
+instance at a time (a Postgres advisory lock, held on its own connection because each transfer is
+settled in its own transaction around remote calls), finds PENDING transfers older than a minute and
+posts the debit again with the same transfer id. The ledger posts an id once, so a debit that landed
+is found, one that never arrived is made, and a refused one fails the transfer. For SENT transfers
+older than 5 minutes it asks the rail: paid completes, failed reverses with the wallet credited back.
+If the rail does not know a payout it accepted, reports another payout id, or has no result after 30
+minutes, the transfer is flagged for an admin: no money moves, the status stays, and the job leaves
+it alone. Resending would create a second rail transaction and could pay twice. It is tested by
+making transfers stuck for real: a simulator fault that loses callbacks, a debit posted with no
+reply, and a payout deleted from the simulator's database.
+
 ### My own reflections
 
 - What was new to me:

@@ -12,11 +12,19 @@ import java.util.Objects;
  * @param latency               the added delay
  * @param rejectionRate         transactions that settle as failed (payee, payer or bank refused)
  * @param duplicateCallbackRate settled results whose callback is sent twice (rails with callbacks only)
+ * @param lostCallbackRate      settled results whose callback is never sent, as if lost on the way; the
+ *                              status query still answers (rails with callbacks only, #58)
  */
 public record Faults(double failureRate, double timeoutRate, double latencyRate, Duration latency,
-                     double rejectionRate, double duplicateCallbackRate) {
+                     double rejectionRate, double duplicateCallbackRate, double lostCallbackRate) {
 
-    public static final Faults NONE = new Faults(0, 0, 0, Duration.ZERO, 0, 0);
+    public static final Faults NONE = new Faults(0, 0, 0, Duration.ZERO, 0, 0, 0);
+
+    /** Without lost callbacks. */
+    public Faults(double failureRate, double timeoutRate, double latencyRate, Duration latency,
+                  double rejectionRate, double duplicateCallbackRate) {
+        this(failureRate, timeoutRate, latencyRate, latency, rejectionRate, duplicateCallbackRate, 0);
+    }
 
     public Faults {
         rate("failureRate", failureRate);
@@ -24,6 +32,7 @@ public record Faults(double failureRate, double timeoutRate, double latencyRate,
         rate("latencyRate", latencyRate);
         rate("rejectionRate", rejectionRate);
         rate("duplicateCallbackRate", duplicateCallbackRate);
+        rate("lostCallbackRate", lostCallbackRate);
         Objects.requireNonNull(latency, "latency");
         if (latency.isNegative() || latency.compareTo(Duration.ofMinutes(1)) > 0) {
             throw new IllegalArgumentException("latency must be between 0 and 1 minute, not " + latency);

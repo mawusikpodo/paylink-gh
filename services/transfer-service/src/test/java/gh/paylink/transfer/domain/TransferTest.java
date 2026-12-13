@@ -180,4 +180,31 @@ class TransferTest {
         assertThat(momo.domainEvents()).extracting(TransferStatusChanged::status)
                 .containsExactly(TransferStatus.SENT, TransferStatus.COMPLETED);
     }
+
+    // #58: a flag marks a transfer for an admin without changing it.
+
+    @Test
+    void flaggingKeepsTheStatusRecordsNoEventAndKeepsTheFirstReason() {
+        transfer.moveTo(TransferStatus.DEBITED);
+        transfer.clearDomainEvents();
+        java.time.Instant at = java.time.Instant.parse("2026-12-13T12:00:00Z");
+
+        transfer.flag("UNKNOWN_TO_RAIL", at);
+        transfer.flag("NO_RAIL_RESULT", at.plusSeconds(60));
+
+        assertThat(transfer.isFlagged()).isTrue();
+        assertThat(transfer.getStatus()).isEqualTo(TransferStatus.DEBITED);
+        assertThat(transfer.getFlagReason()).isEqualTo("UNKNOWN_TO_RAIL");
+        assertThat(transfer.getFlaggedAt()).isEqualTo(at);
+        assertThat(transfer.domainEvents()).isEmpty();
+    }
+
+    @Test
+    void aFinishedTransferIsNotFlagged() {
+        transfer.fail(ErrorCode.INSUFFICIENT_FUNDS);
+
+        assertThatThrownBy(() -> transfer.flag("UNKNOWN_TO_RAIL", java.time.Instant.now()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(transfer.isFlagged()).isFalse();
+    }
 }
