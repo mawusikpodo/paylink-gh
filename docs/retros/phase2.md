@@ -160,6 +160,20 @@ A service can change its schema without breaking others, and one service can't c
 data. Other services get its data only through its API or events. The cost: no joins across services
 and no transaction across them. That's why Phase 3 needs idempotency keys and the outbox.
 
+**13. What is the outbox pattern, and why does transfer-service use it?** (Phase 3, #56)
+A service can't write to its database and to Kafka in one transaction. Update the transfer and then
+crash before sending, and nobody hears it completed. Send first and then roll back, and everyone
+hears about a transfer that never happened (the dual-write problem). So the event is written to an
+`outbox` table in the same transaction as the status change: both commit, or neither. A publisher
+job reads unsent rows every 500 ms in id order, sends each to Kafka keyed by transfer id, and marks
+it sent once Kafka acknowledges. If Kafka is down, rows wait and transfers keep working. It stops
+at the first failure, so one transfer's events stay in order. An advisory lock lets one instance
+send at a time. Delivery is at least once: a crash after Kafka stored an event but before it was
+marked sent sends it again (the outage test saw this), so consumers drop repeats by `eventId`. To
+stop anyone forgetting the outbox, `Transfer` records an event in every transition, and Spring Data
+publishes it inside the save's transaction. The alternative is change data capture (Debezium reading
+the write-ahead log): lower latency, but another system to run.
+
 ### My own reflections
 
 - What was new to me:
