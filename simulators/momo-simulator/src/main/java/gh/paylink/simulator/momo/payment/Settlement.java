@@ -9,7 +9,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Settles PENDING transactions once their delay is over: most succeed, the rejection fault fails some. */
+/**
+ * Settles PENDING transactions once their delay is over: most succeed, the rejection fault fails some.
+ * The lost-callback fault settles one without ever sending its callback; only a status query finds it.
+ */
 @Component
 public class Settlement {
 
@@ -34,8 +37,10 @@ public class Settlement {
             boolean rejected = faults.nextRejection();
             Status status = rejected ? Status.FAILED : Status.SUCCESSFUL;
             String reason = rejected ? rejectionReason(due.kind()) : null;
-            store.settle(due.id(), status, reason, now, faults.nextDuplicateCallback());
-            log.info("Settled {} {}: {}{}", due.kind(), due.reference(), status, reason == null ? "" : " (" + reason + ")");
+            boolean lostCallback = faults.nextLostCallback();
+            store.settle(due.id(), status, reason, now, faults.nextDuplicateCallback(), lostCallback);
+            log.info("Settled {} {}: {}{}{}", due.kind(), due.reference(), status, reason == null ? "" : " (" + reason + ")",
+                    lostCallback ? "; callback lost (fault)" : "");
         }
     }
 

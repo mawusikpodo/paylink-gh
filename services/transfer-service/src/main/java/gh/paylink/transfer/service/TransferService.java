@@ -14,15 +14,18 @@ import gh.paylink.transfer.domain.TransferType;
 import gh.paylink.transfer.idempotency.IdempotencyKeys;
 import gh.paylink.transfer.idempotency.IdempotentRequest;
 import gh.paylink.transfer.idempotency.KeyInProgressException;
+import gh.paylink.transfer.rail.RailRejectedException;
+import gh.paylink.transfer.rail.RailUnavailableException;
 import gh.paylink.transfer.rail.ghipss.GhipssClient;
 import gh.paylink.transfer.rail.ghipss.GhipssProperties;
 import gh.paylink.transfer.rail.momo.MomoCallback;
 import gh.paylink.transfer.rail.momo.MomoClient;
 import gh.paylink.transfer.rail.momo.MomoProperties;
-import gh.paylink.transfer.rail.RailRejectedException;
-import gh.paylink.transfer.rail.RailUnavailableException;
+import gh.paylink.transfer.reconcile.RailAnswer;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -55,6 +58,9 @@ public class TransferService {
 
     /** What a rail callback did. */
     public enum CallbackOutcome { APPLIED, DUPLICATE, IGNORED, UNKNOWN, CONFLICT, RETRY_LATER }
+
+    /** What reconciling one stuck transfer did (#58): its status afterwards, or why it did not move. */
+    public enum ReconcileOutcome { COMPLETED, REVERSED, FAILED, DEBITED, SENT, WAITING, FLAGGED, SKIPPED }
 
     private final TransferRepository transfers;
     private final AccountClient accounts;
@@ -202,6 +208,117 @@ public class TransferService {
             case WALLET -> transfer;
         };
         return after.getStatus();
+    }
+
+    /**
+     * Rolls a stuck PENDING transfer forward (#58, ADR 004 point 4): posts its debit again with the same
+     * transfer id. The ledger posts an id once, so a debit that landed after a timeout is found, not
+     * repeated; one that never arrived is made now. Refused: FAILED. A wallet transfer then completes;
+     * a rail transfer is sent. No answer: it waits for the next run.
+     */
+    public ReconcileOutcome reconcilePending(UUID id) {
+        Transfer transfer = get(id);
+        if (transfer.getStatus() != TransferStatus.PENDING || transfer.isFlagged()) {
+            return ReconcileOutcome.SKIPPED;
+        }
+        UUID credit = transfer.getType() == TransferType.WALLET
+                ? UUID.fromString(transfer.getDestination()) : clearingFor(transfer);
+        try {
+            accounts.post(PostingRequest.transfer(id, transfer.getSourceAccountId(), credit, transfer.getAmount()));
+        } catch (PostingRejectedException e) {
+            update(id, t -> {
+                if (t.getStatus() == TransferStatus.PENDING) {
+                    t.fail(e.code());
+                }
+            });
+            log.info("Stuck transfer {} failed: its debit was refused ({})", id, e.code());
+            return ReconcileOutcome.FAILED;
+        } catch (AccountServiceUnavailableException | PostingNotSentException e) {
+            log.warn("Stuck transfer {} stays PENDING: {}", id, e.getMessage());
+            return ReconcileOutcome.WAITING;
+        }
+        Transfer debited = update(id, t -> {
+            if (t.getStatus() == TransferStatus.PENDING) {
+                t.moveTo(TransferStatus.DEBITED);
+                if (t.getType() == TransferType.WALLET) {
+                    t.moveTo(TransferStatus.SENT);
+                    t.moveTo(TransferStatus.COMPLETED);
+                }
+            }
+        });
+        log.info("Stuck transfer {} debited on reconciliation: {}", id, debited.getStatus());
+        TransferStatus after = debited.getStatus() == TransferStatus.DEBITED ? dispatch(id) : debited.getStatus();
+        return ReconcileOutcome.valueOf(after.name());
+    }
+
+    /**
+     * Asks the rail about a transfer SENT for a while (#58): its callback may have been lost, or the
+     * status job not reached it. Paid completes it, failed reverses it; a rail that does not know it,
+     * reports another rail id, or has no result after {@code flagAfter} gets it flagged for an admin.
+     */
+    public ReconcileOutcome reconcileSent(UUID id, Duration flagAfter, Instant now) {
+        Transfer transfer = get(id);
+        if (transfer.getStatus() != TransferStatus.SENT || transfer.isFlagged()
+                || transfer.getType() == TransferType.WALLET) {
+            return ReconcileOutcome.SKIPPED;
+        }
+        RailAnswer answer;
+        try {
+            answer = askRail(transfer);
+        } catch (RailUnavailableException e) {
+            log.warn("Stuck transfer {} stays SENT, its rail gave no clear answer: {}", id, e.getMessage());
+            return ReconcileOutcome.WAITING;
+        }
+        String ours = transfer.getRailReference();
+        return switch (answer.action(Duration.between(transfer.getUpdatedAt(), now), flagAfter, ours)) {
+            case COMPLETE -> {
+                Transfer completed = update(id, t -> {
+                    if (t.getStatus() == TransferStatus.SENT) {
+                        t.completeOnRail(answer.railReference());
+                    }
+                });
+                log.info("Stuck transfer {} completed on reconciliation", id);
+                yield ReconcileOutcome.valueOf(completed.getStatus().name());
+            }
+            case REVERSE -> {
+                try {
+                    Transfer reversed = reverse(transfer, answer.reason() == null ? "RAIL_FAILED" : answer.reason());
+                    yield ReconcileOutcome.valueOf(reversed.getStatus().name());
+                } catch (AccountServiceUnavailableException | PostingNotSentException e) {
+                    log.warn("Stuck transfer {} failed on its rail; reversal not posted yet: {}", id, e.getMessage());
+                    yield ReconcileOutcome.WAITING;
+                }
+            }
+            case FLAG -> {
+                String reason = answer.flagReason(ours);
+                update(id, t -> {
+                    if (!t.getStatus().isTerminal()) {
+                        t.flag(reason, now);
+                    }
+                });
+                log.error("Transfer {} flagged for an admin: {} (SENT since {}, rail says {})", id, reason,
+                        transfer.getUpdatedAt(), answer.result());
+                yield ReconcileOutcome.FLAGGED;
+            }
+            case WAIT -> ReconcileOutcome.WAITING;
+        };
+    }
+
+    private RailAnswer askRail(Transfer transfer) {
+        return switch (transfer.getType()) {
+            case MOMO -> momo.status(transfer.getId()).map(d -> new RailAnswer(switch (d.status()) {
+                case "SUCCESSFUL" -> RailAnswer.Result.PAID;
+                case "FAILED" -> RailAnswer.Result.FAILED;
+                default -> RailAnswer.Result.PROCESSING;
+            }, d.financialTransactionId() == null ? null : d.financialTransactionId().toString(), d.reason()))
+                    .orElse(RailAnswer.UNKNOWN);
+            case BANK -> ghipss.status(transfer.getId()).map(b -> new RailAnswer(
+                    b.settled() ? RailAnswer.Result.PAID : b.rejected() ? RailAnswer.Result.FAILED
+                            : RailAnswer.Result.PROCESSING,
+                    b.sessionId() == null ? null : b.sessionId().toString(), b.reason()))
+                    .orElse(RailAnswer.UNKNOWN);
+            case WALLET -> throw new IllegalStateException("A wallet transfer has no rail");
+        };
     }
 
     /** Applies a MoMo callback. Safe to repeat: a finished transfer is never changed again. */

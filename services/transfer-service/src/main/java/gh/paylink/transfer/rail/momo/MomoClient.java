@@ -7,6 +7,7 @@ import gh.paylink.transfer.rail.RailRejectedException;
 import gh.paylink.transfer.rail.RailUnavailableException;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -63,6 +64,37 @@ public class MomoClient {
      */
     public Disbursement disburse(UUID transferId, String msisdn, BigDecimal amount, String note) {
         return guard.call(() -> send(transferId, msisdn, amount, note));
+    }
+
+    /**
+     * The rail's record of the payout with this reference, or empty when the rail does not know it
+     * (#58: a lost callback is found this way).
+     *
+     * @throws RailUnavailableException when there is no clear answer
+     */
+    public Optional<Disbursement> status(UUID transferId) {
+        return guard.call(() -> {
+            try {
+                return http.get()
+                        .uri("/disbursements/{reference}", transferId)
+                        .exchange((request, response) -> {
+                            HttpStatusCode status = response.getStatusCode();
+                            if (status.is2xxSuccessful()) {
+                                return Optional.ofNullable(response.bodyTo(Disbursement.class));
+                            }
+                            if (status.value() == 404) {
+                                return Optional.<Disbursement>empty();
+                            }
+                            throw new RailUnavailableException("momo-simulator answered " + status + " to a status query",
+                                    null, status.is5xxServerError());
+                        });
+            } catch (OAuth2AuthorizationException e) {
+                throw new RailUnavailableException("No token for momo-simulator: " + e.getError().getErrorCode(), e,
+                        false);
+            } catch (RestClientException e) {
+                throw new RailUnavailableException("momo-simulator did not answer: " + e.getMessage(), e);
+            }
+        });
     }
 
     private Disbursement send(UUID transferId, String msisdn, BigDecimal amount, String note) {

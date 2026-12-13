@@ -21,6 +21,8 @@ class FaultsTest {
                 .withMessageContaining("rejectionRate");
         assertThatIllegalArgumentException().isThrownBy(() -> new Faults(0, 0, 0, Duration.ZERO, 0, 1.01))
                 .withMessageContaining("duplicateCallbackRate");
+        assertThatIllegalArgumentException().isThrownBy(() -> new Faults(0, 0, 0, Duration.ZERO, 0, 0, -1))
+                .withMessageContaining("lostCallbackRate");
     }
 
     @Test

@@ -72,6 +72,13 @@ public class Transfer {
     @Column(name = "rail_reason")
     private String railReason;
 
+    /** Set when reconciliation could not settle it and an admin must look (#58). Not a status. */
+    @Column(name = "flagged_at")
+    private Instant flaggedAt;
+
+    @Column(name = "flag_reason")
+    private String flagReason;
+
     @Version
     private long version;
 
@@ -160,6 +167,32 @@ public class Transfer {
     public void reverse(String reason) {
         transition(TransferStatus.REVERSED);
         this.railReason = Objects.requireNonNull(reason, "reason");
+    }
+
+    /**
+     * Marks an unfinished transfer for an admin (#58): reconciliation leaves it alone from now on. Its
+     * status does not change, so no money moves and no event is recorded.
+     */
+    public void flag(String reason, Instant at) {
+        if (status.isTerminal()) {
+            throw new IllegalStateException("Transfer " + id + " is " + status + ": nothing to flag");
+        }
+        if (flaggedAt == null) {
+            this.flaggedAt = Objects.requireNonNull(at, "at");
+            this.flagReason = Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    public boolean isFlagged() {
+        return flaggedAt != null;
+    }
+
+    public Instant getFlaggedAt() {
+        return flaggedAt;
+    }
+
+    public String getFlagReason() {
+        return flagReason;
     }
 
     public void moveTo(TransferStatus target) {

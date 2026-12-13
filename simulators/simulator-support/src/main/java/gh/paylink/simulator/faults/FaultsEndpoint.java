@@ -29,7 +29,7 @@ public class FaultsEndpoint {
     @WriteOperation
     public Faults change(@Nullable Double failureRate, @Nullable Double timeoutRate, @Nullable Double latencyRate,
                          @Nullable Duration latency, @Nullable Double rejectionRate,
-                         @Nullable Double duplicateCallbackRate) {
+                         @Nullable Double duplicateCallbackRate, @Nullable Double lostCallbackRate) {
         Faults now = injector.current();
         Faults next;
         try {
@@ -39,7 +39,8 @@ public class FaultsEndpoint {
                     latencyRate != null ? latencyRate : now.latencyRate(),
                     latency != null ? latency : now.latency(),
                     rejectionRate != null ? rejectionRate : now.rejectionRate(),
-                    duplicateCallbackRate != null ? duplicateCallbackRate : now.duplicateCallbackRate());
+                    duplicateCallbackRate != null ? duplicateCallbackRate : now.duplicateCallbackRate(),
+                    lostCallbackRate != null ? lostCallbackRate : now.lostCallbackRate());
         } catch (IllegalArgumentException e) {
             throw new InvalidEndpointRequestException(e.getMessage(), e.getMessage()); // 400
         }
