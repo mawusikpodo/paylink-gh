@@ -10,11 +10,12 @@ import java.util.stream.Stream;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * One Postgres, one real auth-service and one real account-service for the whole test run, on a
+ * One Postgres, one Kafka, one real auth-service and one real account-service for the whole test run, on a
  * private Docker network. Postgres gets the same init script as docker-compose, so it has every
  * service's database. Both services run from the jars their own modules built earlier in the reactor.
  *
@@ -84,8 +85,12 @@ public final class Containers {
             .waitingFor(Wait.forHttp("/actuator/health").forStatusCode(200))
             .withStartupTimeout(Duration.ofMinutes(2));
 
+    /** Transfer events (#56). transfer-service runs on the host, so it uses the mapped port. */
+    public static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.2");
+
     static {
         ACCOUNT_SERVICE.start(); // starts Postgres and auth-service first
+        KAFKA.start();
     }
 
     private Containers() {

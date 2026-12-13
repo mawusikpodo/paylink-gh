@@ -207,6 +207,28 @@ before-and-after measurement only.
 - notification-service keeps processed event ids, so a redelivered event sends no second SMS.
   Retry topics back off 1 s, 10 s and 60 s, then the event goes to `transfer-events.DLT`.
 
+Decided while building (#56):
+
+- **The event is raised by the transfer itself.** `Transfer` records a `TransferStatusChanged` in
+  every transition (and at creation, with `previousStatus` null). Spring Data publishes these when the
+  repository saves the transfer, inside the save's transaction, and `OutboxWriter` turns each into an
+  outbox row there. Its `Propagation.MANDATORY` fails a save outside a transaction rather than lose
+  the event. The alternative, a call to the outbox at every place a status changes, would let a new
+  code path forget it.
+- **Creation is an event too**, so a consumer sees a transfer from `PENDING` on, and a wallet
+  transfer produces four events in one transaction.
+- **One send at a time, waiting for each acknowledgement.** Sending a batch without waiting is
+  faster, but a failed send in the middle could let a later event of the same transfer through
+  first. The k6 runs in #59 will show whether it keeps up; if not, send per partition in parallel.
+- **The topic is created by the publisher**, when it first reaches Kafka, not at startup, so
+  transfer-service starts without Kafka and never waits for it at startup.
+- **Found by the outage test:** a send that timed out while Kafka was paused was still written
+  when Kafka came back, so that event arrived twice. That is the at-least-once case from ADR 004, so
+  the test checks what an idempotent consumer sees (repeats dropped by `eventId`): every transfer's
+  events, in order.
+- The correlation ID is the request's. Changes made by the scheduled jobs have none yet; giving each
+  job run its own ID is left to Phase 6 (observability).
+
 ## Measuring it (#59)
 
 k6: 50 virtual users, 10 minutes, a mix of wallet, MoMo and bank transfers, each retried by the

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mawusikpodo.github.io/paylink-gh/events/transfer-events.v1.schema.json",
+  "title": "TransferStatusChanged, version 1",
+  "description": "One event on the Kafka topic transfer-events for each transfer state change, keyed by transferId. See docs/api/transfer-events.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "schemaVersion", "transferId", "type", "status", "previousStatus",
+    "sourceAccountId", "amount", "currency", "occurredAt"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid", "description": "Unique per event. Consumers drop events whose id they have seen: delivery is at least once."},
+    "eventType": {"const": "TransferStatusChanged"},
+    "schemaVersion": {"const": 1},
+    "transferId": {"type": "string", "format": "uuid", "description": "Also the Kafka key."},
+    "type": {"enum": ["WALLET", "MOMO", "BANK"]},
+    "status": {"enum": ["PENDING", "DEBITED", "SENT", "COMPLETED", "FAILED", "REVERSED"], "description": "The status the transfer moved to."},
+    "previousStatus": {"enum": ["PENDING", "DEBITED", "SENT", "COMPLETED", "FAILED", "REVERSED", null], "description": "null when the transfer was created."},
+    "sourceAccountId": {"type": "string", "format": "uuid", "description": "The wallet debited."},
+    "amount": {"type": "string", "pattern": "^[0-9]+\\.[0-9]{2}$", "description": "A decimal string with two places, never a JSON number."},
+    "currency": {"const": "GHS"},
+    "occurredAt": {"type": "string", "format": "date-time", "description": "When the status changed, UTC."}
+  }
+}

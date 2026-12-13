@@ -7,16 +7,29 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.AfterDomainEventPublication;
+import org.springframework.data.domain.DomainEvents;
 
-/** A request to move money. Its status changes only through {@link #moveTo} and {@link #fail}. */
+/**
+ * A request to move money. Its status changes only through {@link #moveTo} and {@link #fail}.
+ *
+ * <p>Creation and every status change record a {@link TransferStatusChanged}. Spring Data publishes
+ * them when the transfer is saved, inside the save's transaction, and {@code OutboxWriter} stores each
+ * as an outbox row there (#56). So a status cannot change in the database without its event.
+ */
 @Entity
 @Table(name = "transfer")
 public class Transfer {
@@ -68,6 +81,10 @@ public class Transfer {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Status changes not yet saved; published and cleared by the repository's save. */
+    @Transient
+    private final transient List<TransferStatusChanged> events = new ArrayList<>();
+
     protected Transfer() {
     }
 
@@ -83,6 +100,7 @@ public class Transfer {
         this.narration = narration;
         this.createdAt = now;
         this.updatedAt = now;
+        record(null);
     }
 
     public static Transfer walletToWallet(UUID source, UUID destination, BigDecimal amount, String narration) {
@@ -160,8 +178,26 @@ public class Transfer {
         if (!status.canMoveTo(target)) {
             throw new IllegalTransitionException(id, status, target);
         }
+        TransferStatus previous = status;
         status = target;
         updatedAt = Instant.now();
+        record(previous);
+    }
+
+    private void record(@Nullable TransferStatus previous) {
+        events.add(new TransferStatusChanged(UUID.randomUUID(), id, type, status, previous, sourceAccountId, amount,
+                currency, updatedAt));
+    }
+
+    /** The status changes since the last save, oldest first. */
+    @DomainEvents
+    Collection<TransferStatusChanged> domainEvents() {
+        return List.copyOf(events);
+    }
+
+    @AfterDomainEventPublication
+    void clearDomainEvents() {
+        events.clear();
     }
 
     public UUID getId() {
