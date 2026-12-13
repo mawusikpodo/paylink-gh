@@ -21,6 +21,7 @@ notification-service (#57) and, later, the web and Android apps' push notificati
   "status": "COMPLETED",
   "previousStatus": "SENT",
   "sourceAccountId": "3f6c2b1a-9d84-4c7e-a5f0-6e2d1b8c4a97",
+  "destinationAccountId": null,
   "amount": "150.00",
   "currency": "GHS",
   "occurredAt": "2026-12-13T10:15:30.123456Z"
@@ -35,11 +36,12 @@ notification-service (#57) and, later, the web and Android apps' push notificati
 | `type` | `WALLET`, `MOMO` or `BANK`. |
 | `status`, `previousStatus` | The status it moved to and from. `previousStatus` is `null` when the transfer was created (`PENDING`). |
 | `sourceAccountId` | The wallet debited. |
+| `destinationAccountId` | The wallet credited, for a `WALLET` transfer; `null` for `MOMO` and `BANK`. Added 2026-12-13 (#57), still version 1. |
 | `amount`, `currency` | A decimal string with two places, never a JSON number; always `GHS`. |
 | `occurredAt` | When the status changed, UTC, ISO 8601. |
 
-The destination (a phone number, wallet or bank account) is left out on purpose. Fewer copies of
-personal data; a consumer that needs it asks transfer-service.
+A MoMo number or bank account is left out on purpose: fewer copies of personal data; a consumer that
+needs it asks transfer-service. A wallet is named only by its internal id.
 
 The statuses a transfer goes through, each one an event:
 

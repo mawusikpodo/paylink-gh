@@ -24,7 +24,7 @@ class TransferEventsTest {
     private final TransferEvents events = new TransferEvents(JSON);
 
     private final TransferStatusChanged created = new TransferStatusChanged(UUID.randomUUID(), UUID.randomUUID(),
-            TransferType.MOMO, TransferStatus.PENDING, null, UUID.randomUUID(), new BigDecimal("150.00"), "GHS",
+            TransferType.MOMO, TransferStatus.PENDING, null, UUID.randomUUID(), null, new BigDecimal("150.00"), "GHS",
             Instant.parse("2026-12-13T10:15:30.123456Z"));
 
     @Test
@@ -49,6 +49,7 @@ class TransferEventsTest {
         assertThat(event.get("schemaVersion").asInt()).isEqualTo(1);
         assertThat(event.get("status").asString()).isEqualTo("PENDING");
         assertThat(event.get("previousStatus").isNull()).isTrue();
+        assertThat(event.get("destinationAccountId").isNull()).as("not a wallet transfer").isTrue();
         assertThat(event.get("amount").isString()).isTrue();
         assertThat(event.get("amount").asString()).isEqualTo("150.00");
         assertThat(event.get("occurredAt").asString()).isEqualTo("2026-12-13T10:15:30.123456Z");

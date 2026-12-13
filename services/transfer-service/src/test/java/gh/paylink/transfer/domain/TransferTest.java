@@ -144,6 +144,7 @@ class TransferTest {
             assertThat(event.transferId()).isEqualTo(transfer.getId());
             assertThat(event.type()).isEqualTo(TransferType.WALLET);
             assertThat(event.sourceAccountId()).isEqualTo(ama);
+            assertThat(event.destinationAccountId()).isEqualTo(kofi);
             assertThat(event.amount()).isEqualByComparingTo("50.00");
             assertThat(event.currency()).isEqualTo("GHS");
         });
@@ -179,6 +180,8 @@ class TransferTest {
 
         assertThat(momo.domainEvents()).extracting(TransferStatusChanged::status)
                 .containsExactly(TransferStatus.SENT, TransferStatus.COMPLETED);
+        assertThat(momo.domainEvents()).allSatisfy(e -> assertThat(e.destinationAccountId())
+                .as("a phone number is never in an event").isNull());
     }
 
     // #58: a flag marks a transfer for an admin without changing it.

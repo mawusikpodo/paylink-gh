@@ -13,6 +13,8 @@ tags:
   description: "Customers, wallets, balances and ledger history"
 - name: Postings (internal)
   description: Called by transfer-service; not exposed through the gateway
+- name: Contacts (internal)
+  description: Called by notification-service; not exposed through the gateway
 paths:
   /internal/postings:
     post:
@@ -56,6 +58,28 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/AccountResponse"
+  /internal/accounts/{id}/contact:
+    get:
+      tags:
+      - Contacts (internal)
+      summary: The phone number of a wallet's holder
+      description: For notifications only (scope accounts.contact). System accounts
+        and unknown ids are 404.
+      operationId: contact
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ContactResponse"
   /accounts/{id}:
     get:
       tags:
@@ -268,6 +292,14 @@ components:
           format: uuid
         fullName:
           type: string
+        phoneNumber:
+          type: string
+    ContactResponse:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
         phoneNumber:
           type: string
     AccountHolderResponse:

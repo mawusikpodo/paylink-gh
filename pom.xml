@@ -32,9 +32,8 @@
         <module>services/onboarding-service</module>
         <!-- Last: its integration tests run auth-service, account-service and transfer-service jars. -->
         <module>services/api-gateway</module>
-        <!-- Added phase by phase:
+        <!-- After auth-service, account-service and transfer-service: its integration tests run their jars. -->
         <module>services/notification-service</module>
-        -->
     </modules>
 
     <properties>

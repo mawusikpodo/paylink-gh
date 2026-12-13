@@ -218,8 +218,9 @@ public class Transfer {
     }
 
     private void record(@Nullable TransferStatus previous) {
-        events.add(new TransferStatusChanged(UUID.randomUUID(), id, type, status, previous, sourceAccountId, amount,
-                currency, updatedAt));
+        UUID destinationAccount = type == TransferType.WALLET ? UUID.fromString(destination) : null;
+        events.add(new TransferStatusChanged(UUID.randomUUID(), id, type, status, previous, sourceAccountId,
+                destinationAccount, amount, currency, updatedAt));
     }
 
     /** The status changes since the last save, oldest first. */

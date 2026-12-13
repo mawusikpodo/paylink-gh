@@ -111,7 +111,7 @@ class OutboxIT extends IntegrationTest {
         assertThat(events.getLast().get("amount").asString()).isEqualTo("25.00");
         assertThat(events.getLast().get("sourceAccountId").asString()).isEqualTo(ama.toString());
         assertThat(events).extracting(e -> e.get("eventId").asString()).containsExactlyElementsOf(eventIds(id));
-        assertThat(received.toString()).as("the destination wallet stays in transfer-service").doesNotContain(kofi.toString());
+        assertThat(events.getLast().get("destinationAccountId").asString()).isEqualTo(kofi.toString());
         awaitTrue(() -> unsent(id) == 0, "rows marked sent");
     }
 

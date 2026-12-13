@@ -36,6 +36,8 @@ public class TransferEvents {
         fields.put("status", event.status().name());
         fields.put("previousStatus", event.previousStatus() == null ? null : event.previousStatus().name());
         fields.put("sourceAccountId", event.sourceAccountId().toString());
+        fields.put("destinationAccountId",
+                event.destinationAccountId() == null ? null : event.destinationAccountId().toString());
         // A string, so no consumer reads money as a binary floating-point number.
         fields.put("amount", event.amount().toPlainString());
         fields.put("currency", event.currency());
