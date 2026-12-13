@@ -42,6 +42,10 @@ paylink:
       onboarding-service:
         secret: ${ONBOARDING_SERVICE_CLIENT_SECRET:}
         scopes: [users.write, accounts.write]
+      # #57: a customer's phone number from account-service, to send an SMS. Nothing else.
+      notification-service:
+        secret: ${NOTIFICATION_SERVICE_CLIENT_SECRET:}
+        scopes: [accounts.contact]
     # Outside partners (#31): Client Credentials, role PARTNER, scopes from the partner allowlist only.
     # A blank secret leaves the partner out. deploy/scripts/dev-secrets.sh sets the local demo partner's.
     partners:

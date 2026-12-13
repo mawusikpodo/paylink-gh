@@ -1,0 +1,81 @@
+server:
+  # No API of its own: this port refuses everything (web.SecurityConfig).
+  port: ${SERVER_PORT:8084}
+  # Localhost in development; containers set SERVER_ADDRESS=0.0.0.0.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: notification-service
+  config:
+    # NOTIFICATION_SERVICE_CLIENT_SECRET for local runs; created by deploy/scripts/dev-secrets.sh.
+    import: optional:file:../../deploy/.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:notification_db}
+    username: ${DB_USER:paylink}
+    # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
+    password: ${DB_PASSWORD:paylink-dev}
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 5s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:${KAFKA_PORT:9092}}
+    consumer:
+      # A new group starts at the beginning, so no event is missed on the first start; events older than
+      # paylink.notifications.max-age send nothing, so nobody gets last week's texts.
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      # Retry and dead-letter records.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+  security:
+    oauth2:
+      client:
+        # notification-service's own identity (Client Credentials, ADR 003).
+        registration:
+          account-service:
+            provider: paylink-auth
+            client-id: notification-service
+            client-secret: ${NOTIFICATION_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: accounts.contact
+        provider:
+          paylink-auth:
+            token-uri: ${PAYLINK_AUTH_URL:http://localhost:9000}/oauth2/token
+
+paylink:
+  notifications:
+    topic: transfer-events
+    # The same as transfer-service's paylink.outbox settings.
+    topic-partitions: 3
+    topic-replicas: ${KAFKA_REPLICAS:1}
+    max-age: 24h
+    retry:
+      # The first try and three retries, 1 s, 10 s and 60 s later; then the dead-letter topic.
+      attempts: 4
+      delay-ms: 1000
+      multiplier: 10
+      max-delay-ms: 60000
+    account-service:
+      url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}
+
+management:
+  # Health, metrics and the dead-letter replay on their own port, on localhost.
+  server:
+    port: ${MANAGEMENT_PORT:8184}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      base-path: /admin
+      exposure:
+        include: health,info,metrics,deadletters
+
+logging:
+  structured:
+    format:
+      # JSON lines with MDC fields (correlationId) at the top level; see docs/runbooks/logs.md.
+      console: ${LOG_FORMAT:logstash}

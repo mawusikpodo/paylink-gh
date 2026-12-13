@@ -31,6 +31,7 @@ public final class Containers {
 
     /** Test-only values, never used outside these containers. */
     public static final String ONBOARDING_SERVICE_SECRET = "onboarding-service-test-secret-not-for-real-use";
+    public static final String NOTIFICATION_SERVICE_SECRET = "notification-service-test-secret-not-for-real-use";
     public static final String OTP_KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
     public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
@@ -56,6 +57,7 @@ public final class Containers {
             .withEnv("PAYLINK_AUTH_ISSUER", ISSUER)
             .withEnv("PAYLINK_AUTH_SIGNING_KEY", "/app/signing-key.pem")
             .withEnv("ONBOARDING_SERVICE_CLIENT_SECRET", ONBOARDING_SERVICE_SECRET)
+            .withEnv("NOTIFICATION_SERVICE_CLIENT_SECRET", NOTIFICATION_SERVICE_SECRET)
             // auth-service requires every client's secret; transfer-service is not used here.
             .withEnv("TRANSFER_SERVICE_CLIENT_SECRET", "transfer-service-test-secret-not-for-real-use")
             .withExposedPorts(9000)

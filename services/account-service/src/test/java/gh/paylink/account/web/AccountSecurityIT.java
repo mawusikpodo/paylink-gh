@@ -35,7 +35,7 @@ class AccountSecurityIT extends IntegrationTest {
 
     static Stream<String> everyEndpoint() {
         return Stream.of("POST /accounts", "GET /accounts/{id}", "GET /accounts/{id}/holder", "GET /accounts/{id}/balance",
-                "GET /accounts/{id}/entries", "POST /internal/postings");
+                "GET /accounts/{id}/entries", "POST /internal/postings", "GET /internal/accounts/{id}/contact");
     }
 
     @ParameterizedTest(name = "{0} without a token is 401")
@@ -152,6 +152,29 @@ class AccountSecurityIT extends IntegrationTest {
     void healthAndApiDocsStayOpen() {
         assertThat(mvc.get().uri("/actuator/health").exchange()).hasStatusOk();
         assertThat(mvc.get().uri("/v3/api-docs").exchange()).hasStatusOk();
+    }
+
+    @Test
+    void onlyNotificationServiceReadsAWalletHoldersPhoneNumber() {
+        String contact = "GET /internal/accounts/{id}/contact";
+
+        assertThat(call(contact, TOKENS.service("notification-service", "accounts.contact"))).hasStatus(200).bodyJson()
+                .hasPathSatisfying("$.accountId", v -> v.assertThat().isEqualTo(wallet.toString()))
+                .hasPathSatisfying("$.phoneNumber", v -> v.assertThat().asString().matches("\\+233[0-9]{9}"));
+        assertThat(call(contact, TOKENS.customer(owner))).as("the owner").hasStatus(403);
+        assertThat(call(contact, TOKENS.admin(UUID.randomUUID()))).as("an admin").hasStatus(403);
+        assertThat(call(contact, TOKENS.service("transfer-service", "internal.postings"))).hasStatus(403);
+        assertThat(call(contact, TOKENS.service("demo-partner", "accounts.lookup"))).hasStatus(403);
+    }
+
+    @Test
+    void systemAccountsAndUnknownIdsHaveNoContact() {
+        String token = TOKENS.service("notification-service", "accounts.contact");
+        for (String id : List.of("00000000-0000-0000-0000-000000000001", UUID.randomUUID().toString())) {
+            assertThat(mvc.get().uri("/internal/accounts/" + id + "/contact").header("Authorization", "Bearer " + token)
+                    .exchange()).hasStatus(404).bodyJson()
+                    .hasPathSatisfying("$.code", v -> v.assertThat().isEqualTo("ACCOUNT_NOT_FOUND"));
+        }
     }
 
     private MvcTestResult call(String endpoint, String token) {

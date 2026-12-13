@@ -40,6 +40,7 @@ public final class Services {
     /** Test-only values, never used outside these containers. */
     public static final String TRANSFER_SERVICE_SECRET = "transfer-service-test-secret-not-for-real-use";
     public static final String ONBOARDING_SERVICE_SECRET = "onboarding-service-test-secret-not-for-real-use";
+    public static final String NOTIFICATION_SERVICE_SECRET = "notification-service-test-secret-not-for-real-use";
     public static final String PARTNER_SECRET = "demo-partner-test-secret-not-for-real-use";
 
     public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
@@ -57,6 +58,7 @@ public final class Services {
             .withEnv("PAYLINK_AUTH_SIGNING_KEY", "/app/signing-key.pem")
             .withEnv("TRANSFER_SERVICE_CLIENT_SECRET", TRANSFER_SERVICE_SECRET)
             .withEnv("ONBOARDING_SERVICE_CLIENT_SECRET", ONBOARDING_SERVICE_SECRET)
+            .withEnv("NOTIFICATION_SERVICE_CLIENT_SECRET", NOTIFICATION_SERVICE_SECRET)
             .withEnv("DEMO_PARTNER_CLIENT_SECRET", PARTNER_SECRET)
             .dependsOn(POSTGRES);
 

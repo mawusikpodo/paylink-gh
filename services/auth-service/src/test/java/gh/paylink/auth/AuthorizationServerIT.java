@@ -158,7 +158,8 @@ class AuthorizationServerIT extends IntegrationTest {
         registrar.afterPropertiesSet();
 
         assertThat(jdbc.queryForList("SELECT client_id FROM oauth2_registered_client ORDER BY client_id", String.class))
-                .containsExactly("demo-partner", "onboarding-service", "paylink-web", "transfer-service");
+                .containsExactly("demo-partner", "notification-service", "onboarding-service", "paylink-web",
+                        "transfer-service");
         assertThat(jdbc.queryForList("SELECT client_secret FROM oauth2_registered_client WHERE client_secret IS NOT NULL",
                 String.class))
                 .allSatisfy(secret -> assertThat(secret).startsWith("{bcrypt}$2"))
