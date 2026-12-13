@@ -9,8 +9,8 @@ Update this at the end of every working session so the next one starts where thi
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
 Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
-#64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66). #56, the outbox, is on branch
-`feat/56-outbox`.
+#64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66), #56 (outbox, PR #68). #58,
+reconciliation, is on branch `feat/58-reconciliation`.
 
 Phase 2 is closed, stretch stories included: #19 to #33 merged (PRs #34 to #48), retro final in
 `docs/retros/phase2.md` (only your own notes are missing); the developer
@@ -223,6 +223,16 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   found that a send timed out during the outage can still arrive, so events are at least once and
   consumers drop repeats by `eventId`. MoMo and bank ITs check each path's exact events. Runbook
   `kafka-outage.md`. Build: 439 tests (207 unit, 232 integration)
+- 2026-12-13: #58, reconciliation: `ReconciliationJob` every 30 s under a Postgres advisory lock
+  (session lock on its own connection, so each transfer settles in its own transaction around remote
+  calls). PENDING over 1 minute: the debit is posted again with the transfer id (found if it landed,
+  made if not, FAILED if refused), then the transfer goes on. SENT over 5 minutes: the rail is asked
+  (new `MomoClient.status`); paid completes, failed reverses. Unknown to the rail, another rail id, or
+  no result after 30 minutes: flagged for an admin (`flagged_at`, `flag_reason`, V5), status kept,
+  never touched again. DEBITED stays with `RailDispatchJob`. momo-simulator gained a
+  `lostCallbackRate` fault. Metrics `paylink.reconciliation{stuck_in,outcome}` and
+  `paylink.transfers.flagged`; runbook `stuck-transfers.md`. In tests the scheduled run is off (shared
+  database across cached contexts). Build: 457 tests (214 unit, 243 integration)
 
 ## Next
 
@@ -232,8 +242,9 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 3 order after #56:
-      #58 reconciliation, #57 notification-service, #59 k6 and the gate
+- [ ] Phase 3 order after #58: #57 notification-service, #59 k6 and the gate
+- [ ] Flagged transfers have no admin endpoint or screen yet: settle them by the runbook until
+      Phase 8's admin portal
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and
       `DEMO_PARTNER_CLIENT_SECRET` to `deploy/.env`

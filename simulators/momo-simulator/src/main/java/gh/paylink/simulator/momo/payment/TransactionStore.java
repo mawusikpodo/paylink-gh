@@ -71,13 +71,16 @@ public class TransactionStore {
                 .list();
     }
 
-    public void settle(UUID id, Status status, String reason, Instant settledAt, boolean duplicateCallback) {
+    /** A lost callback is recorded as ABANDONED at once, so it is never sent. */
+    public void settle(UUID id, Status status, String reason, Instant settledAt, boolean duplicateCallback,
+                       boolean lostCallback) {
         jdbc.sql("""
                         UPDATE momo_transaction
                         SET status = ?, reason = ?, settled_at = ?, duplicate_callback = ?,
-                            callback_status = 'DUE', next_callback_at = ?
+                            callback_status = ?, next_callback_at = ?
                         WHERE id = ? AND status = 'PENDING'""")
-                .params(status.name(), reason, Timestamp.from(settledAt), duplicateCallback, Timestamp.from(settledAt), id)
+                .params(status.name(), reason, Timestamp.from(settledAt), duplicateCallback,
+                        lostCallback ? "ABANDONED" : "DUE", lostCallback ? null : Timestamp.from(settledAt), id)
                 .update();
     }
 
