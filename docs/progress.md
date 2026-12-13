@@ -9,9 +9,10 @@ Update this at the end of every working session so the next one starts where thi
 Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
 Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
-#64), #54 (bank transfers, PR #65). #55, Resilience4j, is in review on branch `feat/55-resilience`.
+#64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66). Next: #56, the outbox.
 
-Phase 2 is complete, stretch stories included: #19 to #33 merged (PRs #34 to #48); the developer
+Phase 2 is closed, stretch stories included: #19 to #33 merged (PRs #34 to #48), retro final in
+`docs/retros/phase2.md` (only your own notes are missing); the developer
 portal is live at https://mawusikpodo.github.io/paylink-gh/.
 
 ## Done
@@ -218,7 +219,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Merge the #55 PR. Suggested order after it: #56 outbox,
+- [ ] Phase 3 order: #56 outbox,
       #58 reconciliation, #57 notification-service, #59 k6 and the gate
 - [ ] Gateway health and metrics are on the management port now: `localhost:8180/actuator/health`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `ONBOARDING_OTP_KEY` and

@@ -2,7 +2,8 @@
 
 - **Dates:** 2026-12-11 (planned weeks 5 to 6)
 - **Delivered:** 12 of 12 core stories (#19 to #30, 49 points) through PRs #34 to #44, each with
-  CI green and its story closed by `Closes #`. Stretch stories #31 to #33 (10 points) not started.
+  CI green and its story closed by `Closes #`. Then 3 of 3 stretch stories (#31 to #33, 10 points)
+  through PRs #46 to #48. That makes 59 of 59 points.
 
 ## Goal and result
 
@@ -13,10 +14,14 @@
 | account- and transfer-service are resource servers with 401 and 403 tested | Met; customers see only their own wallets and transfers | `AccountSecurityIT`, `TransferApiIT`, `ServiceTokenIT` |
 | One gateway for `/api/v1`, with rate limiting and a versioning policy | Met: 10 transfers a minute per customer, fail-open if Redis is down | `GatewayIT`, `RateLimitIT`, `RedisDownIT`, `VersioningIT` |
 | Onboarding end to end | Met: sign-up, code, KYC, admin approval, wallet; no transfer before approval | `OnboardingJourneyIT`, `KycApiIT`, `PersonalDataLogIT` |
+| Stretch: partner access with quotas and usage metrics | Met: one masked name enquiry per partner, a per-partner quota in Redis, requests timed per client | `PartnerAccessIT`, `docs/design/partner-access.md` |
+| Stretch: developer portal | Met: Redoc pages for the three public APIs and a guide, published from `main` | `docs/portal`, https://mawusikpodo.github.io/paylink-gh/ |
+| Stretch: one route behind a product gateway | Met: the name enquiry behind Kong 3.9.5, compared with Spring Cloud Gateway | `KongRouteIT`, `docs/design/kong.md` |
 
-305 tests in the build (166 unit, 139 integration), up from 118 at the end of Phase 1. Line coverage:
-auth-service 96%, api-gateway 96%, account-service 93%, onboarding-service 92%, transfer-service 90%,
-common 81% (from its own unit tests only; the services exercise the rest).
+330 tests in the build at the end of the phase (171 unit, 159 integration), up from 118 at the end
+of Phase 1. The core stories brought it to 305 and the stretch stories added 25. Line coverage, measured
+after the core stories: auth-service 96%, api-gateway 96%, account-service 93%, onboarding-service 92%,
+transfer-service 90%, common 81% (common's own unit tests only; the services exercise the rest).
 
 ## What went well
 
@@ -34,6 +39,12 @@ common 81% (from its own unit tests only; the services exercise the rest).
 - **Personal data rules are tested, not just stated.** A test scans the logs of a whole
   onboarding, failures included, for the values it used.
 
+- **The stretch stories reused what the core had built.** Partner clients are a new kind of
+  client in auth-service, and their quota uses the Redis buckets from the transfer limit. The
+  portal is generated from the specs the `*ApiIT` tests already write.
+- **Building with Kong gave a better comparison than reading about it.** `KongRouteIT` runs Kong
+  against the real service, so each limit in `docs/design/kong.md` has a test behind it.
+
 ## What was hard
 
 - **Spring Security 7 and Spring Cloud Gateway (WebMVC) details**:
@@ -47,6 +58,10 @@ common 81% (from its own unit tests only; the services exercise the rest).
 - **Test run time.** The gateway's tests now start Postgres, Redis and five services (about 50 s
   before the first test). It is fine for now but grows with every service.
 - **CI flakiness from outside.** One run failed on a Maven Central 429. A rerun fixed it.
+- **Kong's open-source plugins do less than ours.** The `jwt` plugin takes a fixed public key, not
+  the JWKS. It does not check the issuer or the scopes. Its rate limit counts in fixed minute
+  windows, and its refusals are not problem responses. So account-service's scope check is what
+  keeps that route safe.
 
 ## Deliberately left for later
 
@@ -56,6 +71,7 @@ common 81% (from its own unit tests only; the services exercise the rest).
 - Selfies are on local disk under the temp directory: MinIO in Phase 7.
 - The JWKS needs a second, verify-only key before signing keys can rotate.
 - No per-IP limit on the open sign-up endpoints; only per phone number.
+- Kong's key is copied in by `kong-config.sh`, so a signing-key rotation means rerunning the script.
 
 ## Changes for Phase 3
 
