@@ -174,6 +174,19 @@ stop anyone forgetting the outbox, `Transfer` records an event in every transiti
 publishes it inside the save's transaction. The alternative is change data capture (Debezium reading
 the write-ahead log): lower latency, but another system to run.
 
+**14. What is the advisory lock in the outbox publisher for?** (Phase 3, #56)
+With two transfer-service instances, both publishers poll the same outbox. Without coordination they
+send every event twice, and worse, one can send a transfer's SENT event while the other is still
+stuck on its DEBITED event, so order breaks. An advisory lock is a Postgres lock on a number the
+code picks ("outbox" in ASCII), not on a table or row. Each round starts with
+`pg_try_advisory_xact_lock(key)`: one instance gets `true` and publishes; the other gets `false` at
+once and skips the round. `xact` means it is released at commit or rollback, also when an instance
+crashes, so there is no unlock to forget. `try` means nobody holds a connection waiting. We did not
+use `SELECT ... FOR UPDATE SKIP LOCKED`, the usual way to share a queue table: it lets instances send
+in parallel, which reorders one transfer's events. The cost is one sender at a time; if #59 shows
+that is too slow, use one lock per Kafka partition. `OutboxIT.oneInstanceSendsAtATime` holds the lock
+from another connection and shows nothing is sent until it is released.
+
 ### My own reflections
 
 - What was new to me:
