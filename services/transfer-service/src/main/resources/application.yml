@@ -97,6 +97,10 @@ paylink:
       read-timeout: 3s
       # GhIPSS sends no callbacks: SENT bank transfers are checked this often.
       poll-interval: ${GHIPSS_POLL_INTERVAL:15s}
+      # Each round checks every SENT bank transfer, oldest first, read 100 at a time, at most 2,000 (#59:
+      # 50 a round fell behind 600 bank transfers a minute).
+      status-batch-size: 100
+      status-max-per-round: 2000
       # account-service's GHIPSS_CLEARING (V4__clearing_accounts.sql).
       clearing-account: 00000000-0000-0000-0000-000000000003
   # #55: protections around the rails. Each rail's calls are retried (timeouts and 5xx only, same

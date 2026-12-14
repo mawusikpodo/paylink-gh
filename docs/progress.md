@@ -10,7 +10,8 @@ Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49
 board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
 Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
 #64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66), #56 (outbox, PR #68), #58
-(reconciliation, PR #70). #57, notification-service, is on branch `feat/57-notification-service`.
+(reconciliation, PR #70), #57 (notification-service, PR #71). #59, the load runs and the Phase 3 gate,
+is on branch `feat/59-load-test`; the gate is ticked in the plan. Follow-up: #73 (parallel dispatch).
 
 Phase 2 is closed, stretch stories included: #19 to #33 merged (PRs #34 to #48), retro final in
 `docs/retros/phase2.md` (only your own notes are missing); the developer
@@ -245,6 +246,15 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   logs and in the database. Runbook `notification-dead-letters.md`. Tests include a wallet transfer
   through the real transfer-service jar, and account-service paused for the dead-letter path.
   Build: 486 tests (233 unit, 253 integration)
+- 2026-12-14: #59, load runs and the Phase 3 gate: `load/run.sh off|on` (k6 2.4.0 in Docker, 50 users,
+  10 minutes, 40% wallet / 35% MoMo / 25% bank, both rails at 15% 5xx, 5% timeouts, 10% 2 s latency,
+  5% duplicate callbacks, seed 59 for the script and the simulators' new `PAYLINK_SIMULATOR_FAULTS_SEED`).
+  Protections off: 618 duplicate debits (GHS 15,745.36) from 618 client retries; on: 0 from 606. No
+  transfer FAILED or REVERSED in either; 12.5% / 10.1% still in flight 15 minutes after the load.
+  Numbers in `docs/metrics.md`, raw output in `load/results/`. Found and fixed: the GhIPSS status job
+  checked 50 bank transfers every 15 s and did not skip flagged ones; it now pages through all of them
+  (`BankStatusJobIT`). The run keeps the machine awake and discards itself after a sleep. Parallel
+  dispatch of DEBITED transfers is #73. Build: 489 tests (235 unit, 254 integration)
 
 ## Next
 
@@ -254,7 +264,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 3 order after #57: #59 k6 and the gate
+- [ ] Phase 3 retro (`docs/retros/phase3.md`), then Phase 4. #73 (parallel dispatch) when convenient
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
       (auth-service and notification-service need it)
 - [ ] Flagged transfers have no admin endpoint or screen yet: settle them by the runbook until

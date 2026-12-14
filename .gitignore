@@ -43,3 +43,6 @@ local.properties
 
 # Logs
 *.log
+
+# Load runs (#59): wallets and customer tokens for one run; results/ is kept
+load/.work/
