@@ -61,8 +61,7 @@ adds the new jobs, so no PR waits for a check that no longer runs.
   (ADR 005 amendment). `deploy/scripts/coverage.sh` prints each module's figures next to its floors.
   #78 raises transfer-service (88% lines today) to at least 92% and simulator-support (75%) to at
   least 85%, then raises their floors.
-- Excluded: `**/*Application.class` and generated sources (Spring Cloud Contract's generated tests
-  are test code, so they are not measured anyway).
+- Excluded: `**/*Application.class`.
 - What is not counted: code exercised only inside a container (a service jar started by another
   service's test). Each service's own tests have to cover it.
 
@@ -82,27 +81,46 @@ adds the new jobs, so no PR waits for a check that no longer runs.
 
 ## Contracts (#80)
 
+Pact JVM, not Spring Cloud Contract as first planned: see ADR 005's #80 amendment.
+
 ```mermaid
 flowchart LR
-    subgraph account-service build
-        C[contracts/*.groovy or *.yml] --> G[Generated tests<br/>against AccountController]
-        C --> S[stubs jar<br/>account-service-stubs]
-    end
     subgraph transfer-service build
-        S --> R[Stub Runner<br/>WireMock in the test]
-        R --> T[AccountClient tests]
+        T[AccountServicePactTest<br/>real AccountClient] --> M[Pact mock server]
+        T --> P[pact JSON]
     end
+    subgraph account-service build
+        F[committed pact JSON] --> V[TransferServiceContractTest<br/>@WebMvcTest, services mocked]
+    end
+    P -. written to and committed as .-> F
+    P --> CI{CI: file unchanged?}
 ```
 
-- Contracts cover what transfer-service calls: `GET /accounts/{id}` (owner, 403, unknown account),
-  `POST /internal/postings` (debit to a wallet or a clearing account, credit, reversal, the same
-  posting id again) and the problem responses it handles (403, 404, 409, 422 with their `code`).
-- account-service's generated tests use a base class with a `@WebMvcTest` slice and mocked services,
-  because the contract tests the API's shape, not the ledger; the ledger stays covered by its ITs.
-- transfer-service runs its client against the stubs from the reactor build (account-service is
-  built first; the parent POM's module order already says so).
-- The existing ITs that run the real account-service jar stay. Contracts catch an API change in
-  account-service's own build, before anything else is built.
+- The contract covers what transfer-service calls: `GET /accounts/{id}` (owner 200; someone
+  else's account and an unknown one both 403) and `POST /internal/postings` (a debit into
+  clearing, the same debit again as a replay, a reversal, and the refusals it handles: 404
+  `ACCOUNT_NOT_FOUND`, 409 `ACCOUNT_NOT_ACTIVE`, 422 `INSUFFICIENT_FUNDS` and
+  `IDEMPOTENCY_KEY_REUSED`, each with its `code`).
+- account-service verifies with the real controllers, validation, security rules and error
+  rendering; the services are mocked per provider state, because the contract checks the API's
+  shape, not the ledger, which its ITs cover.
+- The existing ITs that run the real account-service jar stay. The contract catches an API change
+  in account-service's own build, before anything else is built.
+
+### Decided while building (#80)
+
+- **Where the pact lives:** `services/account-service/src/test/resources/pacts/`, written there by
+  transfer-service's surefire run (`pact.rootDir`, `pact.writer.overwrite`). account-service loads
+  it from its test classpath. The file is byte-identical from run to run, so CI can compare it.
+- **Tokens:** the pact says only "a bearer token" (`Bearer .+`). The provider test swaps in a real
+  token signed by `TestSecurityConfiguration`'s key: transfer-service's service token for
+  `/internal/**`, a customer token otherwise. The security rules run as in production.
+- **Provider states** are plain sentences, shared by name; the provider test sets each up with
+  Mockito. Two states that set up the same thing share one method.
+- **Proof:** renaming `PostingResponse.replayed` in account-service failed its build with
+  `Verifying a pact between transfer-service and account-service - the same debit sent again has a
+  matching body ... Actual map is missing the following keys: replayed` (three interactions).
+- How to add or change an interaction: `docs/runbooks/contract-tests.md`.
 
 ## WireMock (#79)
 
