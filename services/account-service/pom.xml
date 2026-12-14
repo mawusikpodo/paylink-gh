@@ -15,6 +15,13 @@
     <name>PayLink account-service</name>
     <description>Customers, GHS wallets and the double-entry ledger</description>
 
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 94.32% lines, 75.86% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.93</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.74</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>gh.paylink</groupId>

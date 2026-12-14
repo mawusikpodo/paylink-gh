@@ -8,8 +8,8 @@ Update this at the end of every working session so the next one starts where thi
 
 Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on the board (42
 points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
-`docs/76-adr-005-pipeline`. Next: #77 (coverage baseline and gate), then #81 (security baseline)
-before any scan gate. #73 (parallel dispatch) is carried over from Phase 3.
+`docs/76-adr-005-pipeline` (PR #89); #77 (coverage gate) on `feat/77-coverage-gate`, stacked on
+it. Next: #81 (security baseline) before any scan gate, and #78. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -264,7 +264,13 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   per module at today's figures (line and branch, only ever raised); CodeQL; trivy on the built Boot
   jars and the portal's npm lock; gitleaks; fail on HIGH/CRITICAL with a fix, accepted findings in
   `.trivyignore` with an expiry; SLAs critical 7 / high 30 / medium 90 days; Dependabot grouped
-  weekly; seven required checks under a 15-minute budget (CI takes 7 to 9 minutes today)
+  weekly; seven required checks under a 15-minute budget (CI takes 7 to 9 minutes today). PR #89
+- 2026-12-14: #90 (first `found-after-merge` bug): `SignupTest` flaked when a random UUID contained
+  `aaaa`; the test now checks for the whole code hash. PR #91
+- 2026-12-14: #77, coverage gate: `jacoco:check` in `verify`, line and branch floors per module in
+  each POM (one point under the lowest of four clean runs; ADR 005 amended, since runs differ by up
+  to 0.8 points). Before: 91.59% lines, 78.77% branches overall; per module in `docs/metrics.md`.
+  `deploy/scripts/coverage.sh` prints figures against floors; measure after `clean verify`
 
 ## Next
 

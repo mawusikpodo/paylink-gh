@@ -15,6 +15,13 @@
     <name>PayLink momo-simulator</name>
     <description>A mobile-money rail for testing: collections and disbursements that settle later, signed webhooks, fault injection</description>
 
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 99.02% lines, 93.75% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.98</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.92</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>gh.paylink</groupId>

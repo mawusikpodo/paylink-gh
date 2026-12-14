@@ -44,6 +44,10 @@
         <!-- The version Spring Cloud Gateway 5.1 is built against; no BOM manages it. -->
         <bucket4j.version>8.22.0</bucket4j.version>
         <resilience4j.version>2.4.0</resilience4j.version>
+        <!-- Coverage floors (#77). Every module sets its own; a module that forgets fails the build. -->
+        <jacoco.line.minimum>1.00</jacoco.line.minimum>
+        <jacoco.branch.minimum>1.00</jacoco.branch.minimum>
+        <jacoco.haltOnFailure>true</jacoco.haltOnFailure>
     </properties>
 
     <dependencyManagement>
@@ -135,7 +139,42 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
+                    <execution>
+                        <!-- ADR 005 (#77): each module sets jacoco.line.minimum and jacoco.branch.minimum
+                             to one point under its lowest recent figure. Raise them; never lower them. -->
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <haltOnFailure>${jacoco.haltOnFailure}</haltOnFailure>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.line.minimum}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.branch.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
                 </executions>
+                <configuration>
+                    <excludes>
+                        <!-- main() only: tests start the context without calling it (ADR 005). -->
+                        <exclude>**/*Application.class</exclude>
+                    </excludes>
+                </configuration>
             </plugin>
         </plugins>
     </build>

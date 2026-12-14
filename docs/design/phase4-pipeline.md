@@ -57,13 +57,28 @@ adds the new jobs, so no PR waits for a check that no longer runs.
   `LINE` and `BRANCH` `COVEREDRATIO`. Each module sets its floors as properties
   (`<jacoco.line.minimum>0.88</jacoco.line.minimum>`), so raising one is a one-line diff in that
   module's POM.
-- Floors start at each module's figure on the day #77 measures it, rounded down to a whole percent.
+- Floors start one point under each module's lowest figure across four clean runs, rounded down
+  (ADR 005 amendment). `deploy/scripts/coverage.sh` prints each module's figures next to its floors.
   #78 raises transfer-service (88% lines today) to at least 92% and simulator-support (75%) to at
   least 85%, then raises their floors.
 - Excluded: `**/*Application.class` and generated sources (Spring Cloud Contract's generated tests
   are test code, so they are not measured anyway).
 - What is not counted: code exercised only inside a container (a service jar started by another
   service's test). Each service's own tests have to cover it.
+
+### Decided while building (#77)
+
+- **Measure on a clean build.** JaCoCo appends to `target/jacoco.exec`, so a `verify` without
+  `clean` counts earlier runs too. That hid a deleted test class until the build was cleaned. CI
+  always starts clean; locally, run `./mvnw clean verify` before reading the figures.
+- **A module that sets no floor fails.** The parent's defaults are 100%, so a new module must
+  choose its floors on purpose.
+- **Shown working:** deleting `FaultsAutoConfigurationTest` drops simulator-support to 64% lines
+  and 59% branches, and `verify` fails with "lines covered ratio is 0.64, but expected minimum is
+  0.73".
+- **Keep the laptop awake for a full build.** One local run slept for 35 minutes inside
+  `RailResilienceIT` and failed its 30-second wait. Wrap long local builds in `systemd-inhibit`
+  and `gnome-session-inhibit`, as `load/run.sh` does.
 
 ## Contracts (#80)
 

@@ -15,6 +15,13 @@
     <name>PayLink common</name>
     <description>Shared error model, correlation-ID support and DTOs used by every service</description>
 
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 80.85% lines, 73.53% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.79</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.72</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <!-- Optional: the web error handler is only active in services that bring Spring MVC. -->
         <dependency>

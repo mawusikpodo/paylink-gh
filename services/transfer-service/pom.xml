@@ -15,6 +15,13 @@
     <name>PayLink transfer-service</name>
     <description>Transfers between wallets, banks and MoMo, with their state machine</description>
 
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 88.36% lines, 74.52% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.87</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.73</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>gh.paylink</groupId>

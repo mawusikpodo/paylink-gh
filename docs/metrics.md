@@ -10,7 +10,7 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 | Services where one transfer's correlation ID appears in the logs | 2 | n/a (no gateway, no IDs) | 3 of 3 (gateway, transfer-service, account-service) | 2026-12-11 | `Phase2GateIT` (one transfer through the gateway, every service's JSON logs parsed), CI |
 | Failed transfers under injected faults (%) | 3 | 0.0 (0 of 24,506 FAILED or REVERSED) | 0.0 (0 of 24,363) | 2026-12-14 | `load/results/p3off12140822`, `load/results/p3on12140854`; see below |
 | Duplicate debits under retries | 3 | 618 (GHS 15,745.36 taken twice; 618 client retries) | 0 (606 client retries) | 2026-12-14 | same runs; ledger debits on the runs' wallets: 25,124 for 24,506 intents before, 24,363 for 24,363 after |
-| Line coverage (%) | 4 | | | | |
+| Line / branch coverage (%), all modules | 4 | 91.59 / 78.77 (2,876 of 3,140 lines, 731 of 928 branches); not enforced | | 2026-12-14 | `./mvnw clean verify` then `deploy/scripts/coverage.sh`; per module below |
 | Escaped defects per release | 4 | | | | |
 | High/critical vulnerabilities open | 4 | | | | |
 | Releases per week / rollbacks | 5 | | | | |
@@ -20,6 +20,26 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 | Cache hit ratio (%) | 7 | | | | |
 | Real users / weekly active users | 10 | | | | |
 | Sprint items delivered on time (%) | All | | | | |
+
+## Phase 4: coverage per module (#77)
+
+Before: the clean build of 2026-12-14 (489 tests), with `*Application` classes excluded. The lowest
+of that run and the three latest CI runs on `main` sets each floor: rounded down, less one point.
+(The oldest CI run predates simulator-support's current code, so it counts for the other modules only.)
+The "after" column fills in with #78.
+
+| Module | Lines % | Branches % | Line floor | Branch floor | After |
+| --- | --- | --- | --- | --- | --- |
+| ghipss-simulator | 100.00 | 96.43 | 99 | 95 | |
+| momo-simulator | 99.02 | 93.75 | 98 | 92 | |
+| api-gateway | 97.01 | 82.35 | 96 | 81 | |
+| notification-service | 95.93 | 83.54 | 94 | 82 | |
+| auth-service | 95.78 | 86.54 | 94 | 85 | |
+| account-service | 94.32 | 75.86 | 93 | 74 | |
+| onboarding-service | 91.71 | 82.67 | 90 | 81 | |
+| transfer-service | 88.40 | 74.53 | 87 | 73 | |
+| common | 80.85 | 73.53 | 79 | 72 | |
+| simulator-support | 74.68 | 63.64 | 73 | 62 | |
 
 ## Phase 3: protections off and on (#59)
 
