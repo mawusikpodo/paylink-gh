@@ -15,6 +15,13 @@
     <name>PayLink auth-service</name>
     <description>OAuth 2.0 authorization server: users, clients and JWT access tokens</description>
 
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 95.78% lines, 86.54% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.94</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.85</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>gh.paylink</groupId>

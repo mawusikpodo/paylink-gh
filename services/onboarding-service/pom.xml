@@ -15,6 +15,13 @@
     <name>PayLink onboarding-service</name>
     <description>Sign-up with a one-time code, KYC and approval, then the wallet</description>
 
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 91.71% lines, 82.67% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.90</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.81</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>gh.paylink</groupId>

@@ -12,6 +12,13 @@
     <artifactId>notification-service</artifactId>
     <name>PayLink notification-service</name>
     <description>SMS to customers when money leaves or reaches their wallet, from transfer events</description>
+    <properties>
+        <!-- Coverage floors (ADR 005, #77): lowest recent figure 95.93% lines, 83.54% branches,
+             rounded down, less one point for run-to-run variation. Raise; never lower. -->
+        <jacoco.line.minimum>0.94</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.82</jacoco.branch.minimum>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>gh.paylink</groupId>

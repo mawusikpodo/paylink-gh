@@ -47,8 +47,9 @@ merged.**
    release train already in the parent POM, and both services are in this repo, so there is no
    broker to run.
 4. **Coverage gate per module, at today's numbers.** JaCoCo's `check` goal runs in `verify` with a
-   minimum per module for line and branch coverage, set at the module's current figure rounded down
-   to a whole percent. The gate stops a drop; it does not demand a jump. A minimum may only go up,
+   minimum per module for line and branch coverage, set at the module's lowest recent figure rounded
+   down to a whole percent, less one point (amended by #77, below). The gate stops a drop; it does
+   not demand a jump. A minimum may only go up,
    except through a change to this ADR. Unit and integration runs already write to one
    `jacoco.exec` (failsafe uses the same agent); code that runs only inside another service's
    container is not counted. Exclusions: generated code and `*Application` classes, nothing else
@@ -101,9 +102,9 @@ merged.**
   with a broker and consumer-owned contracts. Here both sides are Spring in one repo, and the
   Android and web clients use OpenAPI-generated types (Phases 8 and 9) instead. Revisit if a
   non-Spring service appears.
-- **A coverage target of 80% across the project.** Every module is already above it, so it would
-  allow a drop of up to 19 points unnoticed. Per-module floors at today's figures catch a drop of
-  one point.
+- **A coverage target of 80% across the project.** Every module but simulator-support is already
+  above it, so it would allow a drop of up to 20 points unnoticed. Per-module floors near today's
+  figures catch a drop of one to two points.
 - **Mocking the rail clients' HTTP layer in-process (MockRestServiceServer).** Faster, but it skips
   the real HTTP client, its timeouts and Resilience4j's time limiter, which are exactly what the
   edge cases test.
@@ -124,3 +125,13 @@ merged.**
   and can't run first. The secret scan and CodeQL can.
 - Unfixable findings sit in `.trivyignore` with an expiry date and come back when it passes, so
   none is forgotten.
+
+## Amendment (#77, 2026-12-14): floors one point under the lowest recent figure
+
+Coverage is not the same from run to run. Scheduled jobs, retries and timeouts take different
+paths depending on timing, so the same commit measured on this laptop and in CI differed by up to
+0.8 points (onboarding-service lines: 92.51% once, 91.71% in three CI runs). A floor at the figure
+rounded down would have failed `main` on its next CI run. Each floor is therefore the lowest of
+four clean runs (three on CI, one local), rounded down, less one point. A drop of one to two points
+can pass; a deleted test class or an untested feature fails. Each module's POM records the figure
+its floors came from.
