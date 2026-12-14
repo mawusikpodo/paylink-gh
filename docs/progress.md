@@ -12,8 +12,8 @@ merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR 
 (security baseline, PR #93), #84 (fixes, PR #94) and #82 (scan gates, PR #95) are merged; "Dependency
 scan" and "Secret scan" are required on `main`. #83 (CodeQL, PR #98) is merged and "CodeQL" is
 required too; Dependabot's first update (PR #97) is merged. #78 (coverage, PR #99) is merged.
-#79 (WireMock edge cases, PR #104) is merged. #80 (contract tests) is on
-`test/80-contract-tests`. Next: #85, #86, #87, #88. #73 (parallel dispatch) is carried over from Phase 3.
+#79 (WireMock edge cases, PR #104) is merged. #80 (contract tests, PR #105) is
+merged. #85 (one CI job per gate) is on `ci/85-pipeline-jobs` (PR #106). Next: #86, #87, #88. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -329,6 +329,11 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   signed tokens. CI fails if the committed pact differs from what the tests write. Renaming
   `replayed` failed account-service's build naming three interactions. Runbook:
   `docs/runbooks/contract-tests.md`
+- 2026-12-14: #85, CI as one job per gate: Lint (Spotless: unused imports, trailing whitespace,
+  final newline) → Unit tests → Integration tests (compiles again; `skipUTs` skips surefire) →
+  Coverage gate (merges both jobs' JaCoCo data, `jacoco:merge@merge-ci`). 9 min 34 s push to last
+  check (was about 7 min for one "Build and test"). Required checks on `main` change from "Build
+  and test" to Lint, Unit tests, Integration tests and Coverage gate when PR #106 merges
 
 ## Next
 
