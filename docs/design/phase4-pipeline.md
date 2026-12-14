@@ -51,6 +51,30 @@ the integration job is the long pole.
 resolved conversations. "Build and test" is removed from the required list in the same change that
 adds the new jobs, so no PR waits for a check that no longer runs.
 
+### Decided while building (#85)
+
+- **The integration job compiles again** instead of receiving the unit job's build. The jars it
+  needs (other services and the simulators run from them) come to about 500 MB of the 560 MB of
+  `target/`; compiling everything takes about a minute with the Maven cache. Same sources, same
+  JDK, same bytes: the coverage gate's merged figures match a local `clean verify` to the
+  hundredth, and JaCoCo reports no class mismatch.
+- **What the jobs share:** the Maven cache (all six), and through artifacts the coverage data
+  (`jacoco-unit.exec`, `jacoco-it.exec`) and the integration job's `target/classes`, which the
+  coverage gate measures. The dependency scan still builds its own jars, as #82 decided: it runs
+  alongside, off the critical path.
+- **Surefire is skipped by `skipUTs`** (new, parent POM), failsafe by its own `skipITs`. `-DskipTests`
+  still skips both locally. Each test job runs `verify` with `-Djacoco.haltOnFailure=false`: only the
+  coverage gate fails on a floor, on merged data (`jacoco:merge@merge-ci`, then `report` and `check`
+  by execution id; the merge is bound to no phase, so a local `verify` is unchanged).
+- **Lint is Spotless 3.12.0** with three rules: unused imports, trailing whitespace, a final
+  newline. The first run found two unused imports. `./mvnw spotless:apply` fixes what it reports.
+- **Where each check lives:** the contract check in the unit job (the pact is written by a unit
+  test), the OpenAPI spec check in the integration job (the `*ApiIT` classes write the specs).
+- **Timing (PR #106):** 9 min 34 s from push to the last check, under the 15-minute budget. It is
+  2.5 minutes longer than the single job, because unit and integration tests now run one after the
+  other; in return a formatting slip fails in 16 s and a unit test in about 1.5 minutes, before the
+  integration job starts.
+
 ## Coverage (#77, #78)
 
 - `jacoco-maven-plugin` gets a `check` execution in the parent POM with `BUNDLE` rules for
