@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
@@ -104,10 +105,17 @@ public class GhipssClient {
                 .exchange((request, response) -> {
                     HttpStatusCode status = response.getStatusCode();
                     if (status.is2xxSuccessful()) {
-                        return response.bodyTo(BankTransfer.class);
+                        BankTransfer accepted = response.bodyTo(BankTransfer.class);
+                        // #79: without its session id, or under another reference, it is no answer about this one.
+                        if (accepted == null || accepted.sessionId() == null
+                                || !transferId.toString().equals(accepted.reference())) {
+                            throw new RailUnavailableException("ghipss-simulator answered " + status
+                                    + " without this transfer's session id and reference", null, true);
+                        }
+                        return accepted;
                     }
                     if (status.is4xxClientError() && status.value() != 401 && status.value() != 403) {
-                        RemoteProblem problem = response.bodyTo(RemoteProblem.class);
+                        RemoteProblem problem = problem(response);
                         throw new RailRejectedException(problem == null || problem.code() == null
                                 ? "GHIPSS_REFUSED" : problem.code(), problem == null ? null : problem.detail());
                     }
@@ -127,7 +135,13 @@ public class GhipssClient {
                 .exchange((request, response) -> {
                     HttpStatusCode status = response.getStatusCode();
                     if (status.is2xxSuccessful()) {
-                        return Optional.ofNullable(response.bodyTo(BankTransfer.class));
+                        BankTransfer found = response.bodyTo(BankTransfer.class);
+                        if (found == null || found.status() == null
+                                || found.reference() != null && !transferId.toString().equals(found.reference())) {
+                            throw new RailUnavailableException("ghipss-simulator answered " + status
+                                    + " to a status query without this transfer's status", null, true);
+                        }
+                        return Optional.of(found);
                     }
                     if (status.value() == 404) {
                         return Optional.<BankTransfer>empty();
@@ -149,5 +163,14 @@ public class GhipssClient {
                 throw new RailUnavailableException("ghipss-simulator did not answer: " + e.getMessage(), e);
             }
         });
+    }
+
+    /** A refusal's problem document, or null when its body can't be read: a 4xx refuses either way (#79). */
+    private static @Nullable RemoteProblem problem(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
+        try {
+            return response.bodyTo(RemoteProblem.class);
+        } catch (RestClientException e) {
+            return null;
+        }
     }
 }

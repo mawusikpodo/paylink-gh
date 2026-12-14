@@ -36,7 +36,7 @@ merged.**
 
    No mocked database or broker in an integration test (unchanged from CLAUDE.md).
 2. **WireMock only for replies the simulators can't give**, run as a container
-   (`wiremock/wiremock`, pinned) through the Testcontainers module: malformed JSON, missing fields,
+   (`wiremock/wiremock`, pinned) as a plain Testcontainers container (amended by #79, below): malformed JSON, missing fields,
    unknown statuses, a body that stalls after the headers, a reset connection. A container keeps
    WireMock's Jetty off the services' classpath, where it would fight Spring Boot's dependency
    versions and the enforcer's convergence rule. Tests against the real simulator jars stay.
@@ -135,3 +135,11 @@ rounded down would have failed `main` on its next CI run. Each floor is therefor
 four clean runs (three on CI, one local), rounded down, less one point. A drop of one to two points
 can pass; a deleted test class or an untested feature fails. Each module's POM records the figure
 its floors came from.
+
+## Amendment (#79, 2026-12-14): WireMock as a plain container
+
+WireMock runs as a `GenericContainer` (`wiremock/wiremock:3.13.2-3`), and each test stubs it by
+posting JSON to its admin API (`/__admin/mappings`, `/__admin/requests/count`). The Testcontainers
+module was not needed: with no stub files to load, it would add only a dependency to keep current.
+Stubs written as JSON need neither the module nor WireMock's Java client, so WireMock's Jetty stays
+out of the build entirely, as decided above.
