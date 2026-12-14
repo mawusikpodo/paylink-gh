@@ -18,8 +18,8 @@
     <properties>
         <!-- Coverage floors (ADR 005, #77): lowest recent figure 74.68% lines, 63.64% branches,
              rounded down, less one point for run-to-run variation. Raise; never lower. -->
-        <jacoco.line.minimum>0.73</jacoco.line.minimum>
-        <jacoco.branch.minimum>0.62</jacoco.branch.minimum>
+        <jacoco.line.minimum>0.99</jacoco.line.minimum>
+        <jacoco.branch.minimum>0.92</jacoco.branch.minimum>
     </properties>
 
     <dependencies>

@@ -4,6 +4,7 @@ import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.core.exception.AcquirePermissionCancelledException;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.timelimiter.TimeLimiter;
 import java.util.Map;
@@ -53,6 +54,10 @@ public class RailGuard {
             throw new RailUnavailableException(name + ": circuit breaker is open", e, false);
         } catch (BulkheadFullException e) {
             throw new RailUnavailableException(name + ": too many calls at once", e, false);
+        } catch (AcquirePermissionCancelledException e) {
+            // Interrupted while waiting for the bulkhead (shutdown): not a rail answer, and not worth a retry.
+            Thread.currentThread().interrupt();
+            throw new RailUnavailableException(name + ": interrupted", e, false);
         }
     }
 
