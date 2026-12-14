@@ -62,12 +62,12 @@ merged.**
    fs` covers `docs/portal`'s npm lock file. The same tool scans images in Phase 5. The binary is
    downloaded at a pinned version and its checksum checked, rather than pulled through a third-party
    action.
-7. **gitleaks for secrets**, on every PR (the PR's commits) and once over the whole history for the
-   baseline. Pinned binary, checksum checked. Test fixtures that look like secrets go in
+7. **gitleaks for secrets**, over the whole history on every PR and every push to `main` (about
+   1.5 MB, under a second; changed from "the PR's commits" by #82). Pinned binary, checksum checked. Test fixtures that look like secrets go in
    `.gitleaks.toml` with a reason.
 8. **What fails the build:** a HIGH or CRITICAL dependency finding that has a fixed version, a HIGH
    or CRITICAL CodeQL alert, and any gitleaks finding. Findings with no fix yet do not fail the build
-   but are logged. An accepted finding is listed in `.trivyignore` with its reason and an expiry
+   but are logged. An accepted finding is listed in `.trivyignore.yaml` with its reason and an expiry
    date, and in `docs/security.md`; when the date passes, the build fails again.
 9. **Vulnerability SLAs**, from the day a finding is first seen: critical 7 days, high 30 days,
    medium 90 days, low at the next dependency update. Each finding is a row in `docs/security.md`
@@ -123,7 +123,7 @@ merged.**
 - Dependabot adds a few PRs a week to review and merge.
 - Each Spring Boot jar is scanned after the build, so the dependency scan job depends on the build
   and can't run first. The secret scan and CodeQL can.
-- Unfixable findings sit in `.trivyignore` with an expiry date and come back when it passes, so
+- Unfixable findings sit in `.trivyignore.yaml` with an expiry date and come back when it passes, so
   none is forgotten.
 
 ## Amendment (#77, 2026-12-14): floors one point under the lowest recent figure

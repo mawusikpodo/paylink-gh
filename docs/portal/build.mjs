@@ -1,14 +1,15 @@
 // Builds the developer portal (#32) into the folder given as the first argument (default: site).
-//   node docs/portal/build.mjs site
+//   npm ci --prefix docs/portal && node docs/portal/build.mjs site
 // One Redoc page per public API, bundled from docs/api through the gateway's eyes (redocly.yaml),
 // and index.html with the error-code table generated from ErrorCode.java, so it never drifts.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REDOCLY = '@redocly/cli@2.91.0';
+// @redocly/cli's version lives in package.json and package-lock.json (#82): run `npm ci` in docs/portal first.
 const here = dirname(fileURLToPath(import.meta.url));
+const redocly = join(here, 'node_modules', '.bin', 'redocly');
 const repo = resolve(here, '../..');
 const out = resolve(process.argv[2] ?? 'site');
 const apis = {
@@ -17,11 +18,12 @@ const apis = {
   onboarding: 'PayLink Onboarding API',
 };
 
+if (!existsSync(redocly)) throw new Error('Run `npm ci` in docs/portal first: @redocly/cli is not installed');
 mkdirSync(join(out, 'specs'), { recursive: true });
 for (const [api, title] of Object.entries(apis)) {
   const spec = join(out, 'specs', `${api}.yaml`);
-  execFileSync('npx', ['-y', REDOCLY, 'bundle', api, '-o', spec], { cwd: here, stdio: 'inherit' });
-  execFileSync('npx', ['-y', REDOCLY, 'build-docs', spec, '-o', join(out, `${api}.html`), '--title', title],
+  execFileSync(redocly, ['bundle', api, '-o', spec], { cwd: here, stdio: 'inherit' });
+  execFileSync(redocly, ['build-docs', spec, '-o', join(out, `${api}.html`), '--title', title],
     { cwd: here, stdio: 'inherit' });
 }
 

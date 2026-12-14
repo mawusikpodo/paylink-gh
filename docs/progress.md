@@ -9,8 +9,8 @@ Update this at the end of every working session so the next one starts where thi
 Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on the board (42
 points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
 merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR #91). #81
-(security baseline, PR #93) is merged. #84 (fix the findings) is on `fix/84-kafka-compression-libs`.
-Next: #82 and #83 (scan gates), #78. #73 (parallel dispatch) is carried over from Phase 3.
+(security baseline, PR #93) and #84 (fixes, PR #94) are merged. #82 (scan gates in CI) is on
+`feat/82-scan-gates`. Next: #83 (CodeQL), #78. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -284,7 +284,13 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   lz4-java 1.11.4 and snappy-java 1.1.10.12 over kafka-clients 4.4.0's versions (newest patch on
   each line). `KafkaCompressionLibrariesTest` round-trips a batch with each codec through
   kafka-clients. Rescan: 0 findings in all 9 jars. Drop the pins when kafka-clients ships fixed
-  versions. Build: 491 tests
+  versions. Build: 491 tests. PR #94
+- 2026-12-14: #82, scan gates in CI: jobs "Dependency scan" (Trivy on a clean build's Boot jars
+  and the portal's tools; fails on HIGH/CRITICAL with a fix unless `.trivyignore.yaml` accepts it
+  and its `expired_at` hasn't passed) and "Secret scan" (gitleaks over every commit), both through
+  `deploy/scripts/security-scan.sh deps|secrets`, alongside the build. `.github/dependabot.yml`:
+  weekly Maven (Spring grouped, minor and patch grouped, majors ignored), Actions and npm. The
+  portal's `@redocly/cli` moved into `docs/portal/package.json` with a lock file (`npm ci`)
 
 ## Next
 

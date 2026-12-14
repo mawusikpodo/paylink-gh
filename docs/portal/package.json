@@ -1,0 +1,9 @@
+{
+  "name": "paylink-portal",
+  "private": true,
+  "description": "Builds the developer portal (#32); Dependabot keeps @redocly/cli current (#82)",
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "@redocly/cli": "2.91.0" }
+}

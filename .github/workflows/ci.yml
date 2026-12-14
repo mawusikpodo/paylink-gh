@@ -60,3 +60,89 @@ jobs:
             **/target/surefire-reports/
             **/target/site/jacoco/
           if-no-files-found: ignore
+
+  # ADR 005, #82: Trivy on the built Spring Boot jars and the portal's npm tools. Fails on HIGH or
+  # CRITICAL findings that have a fixed version, unless .trivyignore.yaml accepts them and the
+  # acceptance has not expired. Runs alongside the build, so it adds no time to a PR.
+  dependency-scan:
+    name: Dependency scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: docs/portal/package-lock.json
+
+      - name: Today's date, for the vulnerability database cache
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # The pinned tools (keyed by the script, which names their versions) and the vulnerability
+      # databases (refreshed daily; the script still asks for updates).
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/paylink-tools
+          key: paylink-tools-${{ hashFiles('deploy/scripts/security-scan.sh') }}-${{ steps.date.outputs.today }}
+          restore-keys: |
+            paylink-tools-${{ hashFiles('deploy/scripts/security-scan.sh') }}-
+
+      - name: Build the jars (no tests; the build job runs them)
+        run: ./mvnw -B -ntp clean package -DskipTests
+
+      - name: Install the portal's tools
+        run: npm ci --prefix docs/portal --ignore-scripts --no-audit --no-fund
+
+      - name: Scan dependencies
+        run: deploy/scripts/security-scan.sh deps
+
+      - name: Upload the scan reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-scan
+          path: target/security/
+          if-no-files-found: ignore
+
+  # ADR 005, #82: gitleaks over every commit (about 1.5 MB of history, under a second).
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/paylink-tools/gitleaks-*
+          key: gitleaks-${{ hashFiles('deploy/scripts/security-scan.sh') }}
+
+      - name: Scan for secrets
+        run: deploy/scripts/security-scan.sh secrets
+
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-scan
+          path: target/security/gitleaks.json
+          if-no-files-found: ignore

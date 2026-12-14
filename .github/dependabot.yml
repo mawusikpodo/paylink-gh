@@ -1,0 +1,44 @@
+# ADR 005, #82: weekly update PRs, grouped so a week brings a handful, not dozens. Security
+# updates (Dependabot alerts) open as soon as an advisory is published, outside this schedule.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Accra
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      # Spring Boot, Spring Cloud and the libraries their BOMs manage move together.
+      spring:
+        patterns: ["org.springframework*", "org.springdoc*"]
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Major versions need a story of their own.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Accra
+    labels: [dependencies]
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /docs/portal
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Accra
+    labels: [dependencies]
