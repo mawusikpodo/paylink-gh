@@ -1,23 +1,18 @@
 name: Regression
 
 # #86: the main journeys through the gateway (regression/), against the whole stack started from
-# the jars. On demand, on a release tag (#87 makes the release wait for it), and on a PR that changes
-# the suite itself. Not on every PR, and not a required check: the test jobs in ci.yml cover each
-# service; this checks them working together.
+# the jars. On demand, from release.yml on a v* tag (#87: the release waits for it, and attaches its
+# report), and on a PR that changes the suite itself. Not on every PR, and not a required check: the
+# test jobs in ci.yml cover each service; this checks them working together.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
   pull_request:
     branches: [main]
     paths: ["regression/**", ".github/workflows/regression.yml"]
 
 permissions:
   contents: read
-
-concurrency:
-  group: regression-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   regression:

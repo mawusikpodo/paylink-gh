@@ -9,6 +9,7 @@
 # (docker compose) if they are not up, then the gateway, auth-, account-, transfer- and
 # onboarding-service and both simulators from their jars, and stops those when done: their ports
 # must be free. Results go to regression/results/<run>/ (JUnit XML and the console report).
+# KEEP_RUNNING=1 keeps the stack up after the suite, for a walk-through by hand (UAT), until Ctrl-C.
 set -euo pipefail
 
 NEWMAN_IMAGE=${NEWMAN_IMAGE:-postman/newman:6.1.3-alpine}
@@ -125,4 +126,10 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$root/regression:/etc/
   | tee "$results/newman.txt" || status=$?
 cp "$work/logs/"*.log "$results/" 2>/dev/null || true
 if (( status == 0 )); then log "Passed. Results in regression/results/$run"; else log "FAILED. Results in regression/results/$run"; fi
+# UAT (docs/uat/): leave the stack up to walk the journeys by hand in Postman.
+if [[ ${KEEP_RUNNING:-} == 1 ]]; then
+  log "KEEP_RUNNING=1: the stack stays up. In Postman, import regression/paylink.postman_collection.json"
+  log "and regression/.work/$run/environment.json, then run the folders one request at a time. Ctrl-C stops it."
+  wait
+fi
 exit $status
