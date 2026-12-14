@@ -45,17 +45,23 @@ baseline.
 
 | Id | Severity | Package (version) | Modules | Found | Status | Fixed / accepted | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| CVE-2026-106451 | High | at.yawk.lz4:lz4-java (1.11.2) | transfer-service, notification-service | 2026-12-14 | Open | | Code execution through an insecure temp file. Fixed in 1.11.4. From kafka-clients 4.4.0; Boot's BOM doesn't manage it, so pin it in the parent (#84). Due 2027-01-13 |
-| CVE-2026-93451 | High | org.xerial.snappy:snappy-java (1.1.10.7) | transfer-service, notification-service | 2026-12-14 | Open | | Buffer overflow on malformed compressed input. Fixed in 1.1.10.9. Same path as above (#84). Due 2027-01-13 |
-| CVE-2026-108106 | High | org.xerial.snappy:snappy-java (1.1.10.7) | transfer-service, notification-service | 2026-12-14 | Open | | Denial of service through unbounded allocation. Fixed in 1.1.10.9 (#84). Due 2027-01-13 |
-| CVE-2026-106450 | Medium | at.yawk.lz4:lz4-java (1.11.2) | transfer-service, notification-service | 2026-12-14 | Open | | Denial of service through excessive memory allocation. Fixed in 1.11.4 (#84). Due 2027-03-14 |
-| CVE-2026-116590 | Medium | org.xerial.snappy:snappy-java (1.1.10.7) | transfer-service, notification-service | 2026-12-14 | Open | | Denial of service through an out-of-bounds read. Fixed in 1.1.10.9 (#84). Due 2027-03-14 |
-| CVE-2026-106449 | Low | at.yawk.lz4:lz4-java (1.11.2) | transfer-service, notification-service | 2026-12-14 | Open | | Denial of service through stack exhaustion. Fixed in 1.11.4 (#84). Due at the next dependency update |
+| CVE-2026-106451 | High | at.yawk.lz4:lz4-java (1.11.2) | transfer-service, notification-service | 2026-12-14 | Fixed | 2026-12-14 (0 days) | Code execution through an insecure temp file. Fixed by pinning lz4-java 1.11.4 over kafka-clients' version in the parent POM (#84) |
+| CVE-2026-93451 | High | org.xerial.snappy:snappy-java (1.1.10.7) | transfer-service, notification-service | 2026-12-14 | Fixed | 2026-12-14 (0 days) | Buffer overflow on malformed compressed input. Fixed by pinning snappy-java 1.1.10.12 over kafka-clients' version in the parent POM (#84) |
+| CVE-2026-108106 | High | org.xerial.snappy:snappy-java (1.1.10.7) | transfer-service, notification-service | 2026-12-14 | Fixed | 2026-12-14 (0 days) | Denial of service through unbounded allocation. Fixed by pinning snappy-java 1.1.10.12 over kafka-clients' version in the parent POM (#84) |
+| CVE-2026-106450 | Medium | at.yawk.lz4:lz4-java (1.11.2) | transfer-service, notification-service | 2026-12-14 | Fixed | 2026-12-14 (0 days) | Denial of service through excessive memory allocation. Fixed by pinning lz4-java 1.11.4 over kafka-clients' version in the parent POM (#84) |
+| CVE-2026-116590 | Medium | org.xerial.snappy:snappy-java (1.1.10.7) | transfer-service, notification-service | 2026-12-14 | Fixed | 2026-12-14 (0 days) | Denial of service through an out-of-bounds read. Fixed by pinning snappy-java 1.1.10.12 over kafka-clients' version in the parent POM (#84) |
+| CVE-2026-106449 | Low | at.yawk.lz4:lz4-java (1.11.2) | transfer-service, notification-service | 2026-12-14 | Fixed | 2026-12-14 (0 days) | Denial of service through stack exhaustion. Fixed by pinning lz4-java 1.11.4 over kafka-clients' version in the parent POM (#84) |
 
 **How reachable:** PayLink configures no Kafka compression, so `transfer-events` batches are sent
 uncompressed and these libraries decompress nothing in normal running. A batch compressed by
 someone else with write access to the topic would reach them in notification-service. Low
-exposure, but each has a fix, so each is fixed within its SLA rather than accepted.
+exposure, but each had a fix, so each was fixed rather than accepted.
+
+**The fix (#84):** both libraries come from `kafka-clients` 4.4.0 and no BOM manages them, so the
+parent POM pins lz4-java 1.11.4 and snappy-java 1.1.10.12 (the newest patch on each line Kafka
+already uses). `KafkaCompressionLibrariesTest` compresses and reads back a record batch with each
+codec through kafka-clients, so a compressed batch still works. Remove the pins once a
+kafka-clients release ships fixed versions. Rescan on 2026-12-14: 0 findings in all 9 jars.
 
 ### Secret-scan findings allowed as false positives
 
