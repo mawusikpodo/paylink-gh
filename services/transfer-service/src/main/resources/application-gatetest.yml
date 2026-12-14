@@ -1,0 +1,4 @@
+# Throwaway (#82): must fail the secret scan. Never merge.
+paylink:
+  partner:
+    api_key: "59c5e232d61c0678d7c9a3938c452b6108749160"
