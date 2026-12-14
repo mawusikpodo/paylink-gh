@@ -258,6 +258,26 @@ on 10% of calls, 5% duplicate callbacks. Two runs, protections off then on. Reco
 `docs/metrics.md`: the share of transfers that end `FAILED` or `REVERSED` because of a fault, and the
 count of duplicate debits (ledger postings that are not explained by a single transfer).
 
+### Decided while building (#59)
+
+- **The load is in `load/`** (`run.sh`, `transfers.js`, `measure.sql`, README). k6 runs from its
+  Docker image (`grafana/k6:2.4.0`) against transfer-service directly, not the gateway: its rate limit
+  of 10 transfers a minute per customer would measure the gateway, not the protections.
+- **"Protections off"** is the switch from #55: rail retries and `Idempotency-Key` off. Breakers,
+  bulkheads, time limits, the dispatch job and reconciliation stay on in both runs; the comparison is
+  about what a retried request does.
+- **Duplicate debits are counted per intent**, not from the ledger alone: every transfer the script
+  means to make carries `load <intent>` as its narration, so two transfers for one intent are visible.
+- **Same seed, same fault order**: the simulators take `PAYLINK_SIMULATOR_FAULTS_SEED`. Timing still
+  decides which request meets which draw, so the runs are alike, not identical.
+- **The GhIPSS status job did not keep up.** It checked the 50 oldest SENT bank transfers every 15 s
+  (200 a minute) against about 600 bank transfers a minute, so thousands waited. It also did not skip
+  flagged transfers (#58): 50 flagged or still-processing transfers at the head of the queue would have
+  stopped it for good. Each round now pages through every SENT bank transfer, oldest first, 100 at a
+  time and at most 2,000, skipping flagged ones (`BankStatusJobIT`).
+- **The run keeps the machine awake** (`systemd-inhibit`) and discards itself if the clock jumps: the
+  first attempt slept 8 hours mid-settlement and measured half-settled transfers.
+
 ## Out of scope
 
 - End-of-day settlement of the clearing accounts with the rails.

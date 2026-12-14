@@ -8,8 +8,8 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 | --- | --- | --- | --- | --- | --- |
 | Balance drift after 100 parallel transfers (GHS) / negative wallets | 1 | n/a (new system) | 0.00 / 0 | 2026-12-11 | `PostingServiceIT` (100 random transfers across 10 wallets; 100 between the same two wallets), `TransferServiceIT` (100 end to end through both services), CI |
 | Services where one transfer's correlation ID appears in the logs | 2 | n/a (no gateway, no IDs) | 3 of 3 (gateway, transfer-service, account-service) | 2026-12-11 | `Phase2GateIT` (one transfer through the gateway, every service's JSON logs parsed), CI |
-| Failed transfers under injected faults (%) | 3 | | | | |
-| Duplicate debits under retries | 3 | | | | |
+| Failed transfers under injected faults (%) | 3 | 0.0 (0 of 24,506 FAILED or REVERSED) | 0.0 (0 of 24,363) | 2026-12-14 | `load/results/p3off12140822`, `load/results/p3on12140854`; see below |
+| Duplicate debits under retries | 3 | 618 (GHS 15,745.36 taken twice; 618 client retries) | 0 (606 client retries) | 2026-12-14 | same runs; ledger debits on the runs' wallets: 25,124 for 24,506 intents before, 24,363 for 24,363 after |
 | Line coverage (%) | 4 | | | | |
 | Escaped defects per release | 4 | | | | |
 | High/critical vulnerabilities open | 4 | | | | |
@@ -20,3 +20,38 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 | Cache hit ratio (%) | 7 | | | | |
 | Real users / weekly active users | 10 | | | | |
 | Sprint items delivered on time (%) | All | | | | |
+
+## Phase 3: protections off and on (#59)
+
+Two runs of [`load/run.sh`](../load/README.md) on one laptop, 2026-12-14: 50 virtual users for 10
+minutes of wallet (40%), MoMo (35%) and bank (25%) transfers, seed 59, both rails at 15% `5xx`, 5%
+timeouts, 2 s latency on 10% of calls and 5% duplicate MoMo callbacks. The client gives up on a request
+after 3 s and sends it again with the same `Idempotency-Key`, up to 4 times. "Off" is
+`PAYLINK_PROTECTIONS_ENABLED=false`: rail calls tried once, keys ignored. Breakers, bulkheads, time
+limits, the dispatch job and reconciliation run in both.
+
+| | Off | On |
+| --- | --- | --- |
+| Transfers intended | 24,506 | 24,363 |
+| Requests (client retries) | 25,124 (618) | 24,969 (606) |
+| Transfers created | 25,124 | 24,363 |
+| Duplicate debits (intents debited twice) | 618 (589) | 0 (0) |
+| FAILED or REVERSED | 0 | 0 |
+| Still in flight 15 min after the load (all DEBITED or SENT, none lost) | 3,071 (12.5%) | 2,463 (10.1%) |
+| Request duration p50 / p95 / p99 (ms) | 18 / 2,021 / 3,000 | 19 / 2,024 / 3,000 |
+
+What it shows:
+
+- **Every retry the server did not recognise became a second debit.** With keys ignored, each of the
+  618 client retries made a new transfer: GHS 15,745.36 taken twice. With keys on, 606 retries made
+  none; the ledger has exactly one debit per intended transfer.
+- **No transfer failed in either run.** Rail failures leave a transfer DEBITED, and the dispatch job
+  and reconciliation, which run with protections off too, send it again later. What rail retries buy
+  is speed: fewer transfers waiting when the load ends (10.1% against 12.5%).
+- **The backlog is throughput, not loss.** The dispatch job sends DEBITED transfers one at a time:
+  about 100 a minute against a slow, faulty rail. The off run's 3,071 all settled in the 5 minutes
+  before the on run, with faults off. The GhIPSS status job had the same problem and is fixed in #59 (it checked
+  50 transfers every 15 s); sending DEBITED transfers in parallel is left for later.
+- **CV line:** "Under 15% rail failures and client retries, idempotency keys cut duplicate debits from
+  618 (GHS 15.7k) to 0 across 24k transfers; no transfer failed or was lost."
+
