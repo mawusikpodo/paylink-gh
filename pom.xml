@@ -42,11 +42,11 @@
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <springdoc.version>3.2.1</springdoc.version>
         <!-- The version Spring Cloud Gateway 5.1 is built against; no BOM manages it. -->
-        <bucket4j.version>8.22.0</bucket4j.version>
+        <bucket4j.version>8.23.0</bucket4j.version>
         <resilience4j.version>2.4.0</resilience4j.version>
         <!-- Security overrides (#84, docs/security.md): kafka-clients 4.4.0 brings older versions with
              high CVEs, and no BOM manages them. Drop each once kafka-clients ships a fixed one. -->
-        <lz4-java.version>1.11.4</lz4-java.version>
+        <lz4-java.version>1.15.0</lz4-java.version>
         <snappy-java.version>1.1.10.12</snappy-java.version>
         <!-- Coverage floors (#77). Every module sets its own; a module that forgets fails the build. -->
         <jacoco.line.minimum>1.00</jacoco.line.minimum>
