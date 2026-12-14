@@ -31,7 +31,7 @@ merged.**
    | Unit | JUnit 5, AssertJ, Mockito | Rules: ledger, state machine, validation, parsing | surefire (`*Test`) |
    | Slice | `@WebMvcTest`, `@DataJpaTest` on Postgres | Controllers, JSON, security rules, repositories | surefire / failsafe |
    | Integration | Testcontainers: Postgres, Redis, Kafka, real service and simulator jars, WireMock for rails | A service with real infrastructure and real neighbours | failsafe (`*IT`) |
-   | Contract | Spring Cloud Contract | transfer-service ↔ account-service API | both services' builds |
+   | Contract | Pact JVM (amended by #80; was Spring Cloud Contract) | transfer-service ↔ account-service API | both services' builds |
    | End to end | Newman regression suite; k6 smoke; Playwright from Phase 8 | Main journeys through the gateway | on demand and before a release tag |
 
    No mocked database or broker in an integration test (unchanged from CLAUDE.md).
@@ -40,7 +40,8 @@ merged.**
    unknown statuses, a body that stalls after the headers, a reset connection. A container keeps
    WireMock's Jetty off the services' classpath, where it would fight Spring Boot's dependency
    versions and the enforcer's convergence rule. Tests against the real simulator jars stay.
-3. **Spring Cloud Contract for transfer-service → account-service.** Contracts live in
+3. **Spring Cloud Contract for transfer-service → account-service** (replaced by Pact JVM, see the
+   #80 amendment below). Contracts live in
    account-service (`src/test/resources/contracts/`), written from what transfer-service calls. The
    account-service build generates tests from them and fails when it breaks one; it also publishes a
    stubs jar that transfer-service's client tests run against. It is in the Spring Cloud 2026.0
@@ -101,7 +102,7 @@ merged.**
 - **Pact instead of Spring Cloud Contract.** Pact is the better choice across teams and languages,
   with a broker and consumer-owned contracts. Here both sides are Spring in one repo, and the
   Android and web clients use OpenAPI-generated types (Phases 8 and 9) instead. Revisit if a
-  non-Spring service appears.
+  non-Spring service appears. (Revisited by #80: chosen after Spring Cloud Contract left the train.)
 - **A coverage target of 80% across the project.** Every module but simulator-support is already
   above it, so it would allow a drop of up to 20 points unnoticed. Per-module floors near today's
   figures catch a drop of one to two points.
@@ -143,3 +144,27 @@ posting JSON to its admin API (`/__admin/mappings`, `/__admin/requests/count`). 
 module was not needed: with no stub files to load, it would add only a dependency to keep current.
 Stubs written as JSON need neither the module nor WireMock's Java client, so WireMock's Jetty stays
 out of the build entirely, as decided above.
+
+## Amendment (#80, 2026-12-14): Pact JVM instead of Spring Cloud Contract
+
+Point 3 rested on Spring Cloud Contract being in the Spring Cloud release train. It no longer is:
+Spring handed the project to Stubborn.sh in July 2026 and dropped it from the trains, and the
+2026.0.0 BOM in the parent POM does not manage it. Its last Spring release, 5.0.3, needs a version
+override to run on Boot 4.2 and gets no more fixes. The options were that frozen release, its
+successor Stubborn Contract (0.2.5, six months old), Pact JVM, or contracts of our own on WireMock.
+
+Pact JVM 4.7.7 is chosen: maintained, widely known, and the alternative this ADR already weighed.
+How it runs here:
+
+- **Consumer-written.** transfer-service's `AccountServicePactTest` runs the real `AccountClient`
+  against Pact's mock server and writes the pact into account-service's
+  `src/test/resources/pacts/`. Only the fields the client reads are in it.
+- **Verified in account-service's build** by `TransferServiceContractTest`: a `@WebMvcTest` slice
+  with the real controllers, validation, security rules and problem rendering, and the services
+  mocked per provider state. A renamed field, another status or another error code fails that
+  build and names the interaction.
+- **No broker.** The pact is committed. account-service, built first, verifies the committed file;
+  transfer-service's tests then rewrite it, and CI fails if it differs (as for `docs/api/`). A
+  changed contract therefore arrives in a PR as a diff, and account-service verifies it there.
+- Pact's test-only dependencies (Kotlin, Ktor, Netty) pass the dependency-convergence rule under
+  Boot's BOM. One `pact.version` in the parent POM keeps both sides on the same release.

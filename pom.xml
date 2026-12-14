@@ -44,6 +44,8 @@
         <!-- Spring Cloud Gateway 5.1 was built against 8.22; Dependabot moves it (#97). No BOM manages it. -->
         <bucket4j.version>8.23.0</bucket4j.version>
         <resilience4j.version>2.4.0</resilience4j.version>
+        <!-- Contract tests (#80, ADR 005 amended): transfer-service writes the pact, account-service verifies it. -->
+        <pact.version>4.7.7</pact.version>
         <!-- Security overrides (#84, docs/security.md): kafka-clients 4.4.0 brings older versions with
              high CVEs, and no BOM manages them. Drop each once kafka-clients ships a fixed one. -->
         <lz4-java.version>1.15.0</lz4-java.version>
@@ -80,6 +82,16 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>au.com.dius.pact.consumer</groupId>
+                <artifactId>junit5</artifactId>
+                <version>${pact.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>au.com.dius.pact.provider</groupId>
+                <artifactId>spring7</artifactId>
+                <version>${pact.version}</version>
             </dependency>
             <!-- Security overrides (#84): see the properties above. -->
             <dependency>

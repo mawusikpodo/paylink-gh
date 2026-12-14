@@ -142,6 +142,11 @@
             <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>au.com.dius.pact.consumer</groupId>
+            <artifactId>junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -149,6 +154,18 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <!-- #80: AccountServicePactTest writes the contract where account-service's build verifies it.
+                     CI fails when the committed file is not what the tests write. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <pact.rootDir>${project.basedir}/../account-service/src/test/resources/pacts</pact.rootDir>
+                        <pact.writer.overwrite>true</pact.writer.overwrite>
+                    </systemPropertyVariables>
+                </configuration>
             </plugin>
         </plugins>
     </build>

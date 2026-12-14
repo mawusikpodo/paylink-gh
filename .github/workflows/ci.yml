@@ -51,6 +51,18 @@ jobs:
             exit 1
           fi
 
+      # #80: account-service verified the committed pact before transfer-service's tests rewrote it.
+      # A difference means the contract changed without account-service being checked against it.
+      - name: Check the committed contract matches transfer-service's tests
+        run: |
+          pacts=services/account-service/src/test/resources/pacts
+          if [ -n "$(git status --porcelain -- $pacts)" ]; then
+            git status --porcelain -- $pacts
+            git diff -- $pacts
+            echo "::error::The transfer-service -> account-service contract is out of date. Run ./mvnw verify and commit $pacts."
+            exit 1
+          fi
+
       - name: Upload test and coverage reports
         if: always()
         uses: actions/upload-artifact@v7

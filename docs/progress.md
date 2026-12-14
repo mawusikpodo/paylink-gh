@@ -12,7 +12,8 @@ merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR 
 (security baseline, PR #93), #84 (fixes, PR #94) and #82 (scan gates, PR #95) are merged; "Dependency
 scan" and "Secret scan" are required on `main`. #83 (CodeQL, PR #98) is merged and "CodeQL" is
 required too; Dependabot's first update (PR #97) is merged. #78 (coverage, PR #99) is merged.
-#79 (WireMock edge cases) is on `test/79-rail-edge-cases`. Next: #80. #73 (parallel dispatch) is carried over from Phase 3.
+#79 (WireMock edge cases, PR #104) is merged. #80 (contract tests) is on
+`test/80-contract-tests`. Next: #85, #86, #87, #88. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -320,6 +321,14 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   with reference "null" (#100); a 4xx with an unreadable body was re-sent forever (#101); a MoMo
   status without a status threw in reconciliation (#102). Fixed in `MomoClient`/`GhipssClient`.
   #78's `RailGuard` bug filed after the fact as #103. transfer-service 94.59 / 81.94 (floors kept)
+- 2026-12-14: #80, contract tests with Pact JVM 4.7.7, not Spring Cloud Contract: Spring dropped
+  it from the release train (handed to Stubborn.sh), so ADR 005 is amended. transfer-service's
+  `AccountServicePactTest` (10 interactions: access checks, debit, replayed debit, reversal, four
+  refusals with their `code`) writes `services/account-service/src/test/resources/pacts/`;
+  account-service's `TransferServiceContractTest` verifies it on a `@WebMvcTest` slice with real
+  signed tokens. CI fails if the committed pact differs from what the tests write. Renaming
+  `replayed` failed account-service's build naming three interactions. Runbook:
+  `docs/runbooks/contract-tests.md`
 
 ## Next
 
