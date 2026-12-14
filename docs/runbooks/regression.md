@@ -11,7 +11,7 @@ and `docs/design/phase4-pipeline.md`.
 | Where its requests and tests are edited | `regression/build-collection.py` (writes the JSON) |
 | Starts the stack, runs Newman, stops the stack | `regression/run.sh` |
 | Hands Newman the one-time code from onboarding-service's log | `regression/otp-reader.py` |
-| CI | `.github/workflows/regression.yml`: Actions → Regression → Run workflow, every `v*` tag, and a PR that changes `regression/` |
+| CI | `.github/workflows/regression.yml`: Actions → Regression → Run workflow, a PR that changes `regression/`, and every release (`release.yml` calls it; `docs/runbooks/release.md`) |
 
 ## The journeys
 

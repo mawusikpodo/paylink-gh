@@ -1,0 +1,199 @@
+name: Release
+
+# #87, ADR 005 point 12: a v* tag on main builds and tests everything again, scans, runs the regression
+# suite, and only if all of that passes publishes a GitHub Release carrying the evidence: JUnit and
+# JaCoCo reports, scan results, the regression report and the latest k6 summary, with SHA-256 sums.
+# The notes come from docs/releases/<tag>.md, plus the release's escaped defects. How to cut one:
+# docs/runbooks/release.md. Run by hand, it is a dry run: everything but publishing, the evidence
+# and notes uploaded as the release-preview artifact instead.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to preview, e.g. v0.4.0 (needs docs/releases/<version>.md)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      # One build, as on a laptop: unit and integration tests, then each module's coverage floor.
+      - name: Build, test and check coverage
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Coverage against the floors
+        if: always()
+        run: deploy/scripts/coverage.sh | tee coverage-summary.txt
+
+      - name: Upload the test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: |
+            **/target/site/jacoco/
+            coverage-summary.txt
+
+  scans:
+    name: Scans
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: docs/portal/package-lock.json
+
+      - name: Build the jars
+        run: ./mvnw -B -ntp clean package -DskipTests
+
+      - name: Install the portal's tools
+        run: npm ci --prefix docs/portal --ignore-scripts --no-audit --no-fund
+
+      # Dependencies (Trivy) and secrets (gitleaks over every commit), as in ci.yml.
+      - name: Scan
+        run: deploy/scripts/security-scan.sh
+
+      - name: Upload the scan reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scan-reports
+          path: target/security/
+
+  regression:
+    name: Regression
+    uses: ./.github/workflows/regression.yml
+
+  release:
+    name: Publish the release
+    needs: [tests, scans, regression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the release
+      issues: read      # count the escaped defects
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # A tag push publishes that tag; a dry run previews the version given, built from its branch.
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+      REF: ${{ github.event_name == 'push' && github.ref_name || 'HEAD' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: The tag is on main, and has notes
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$TAG is not on main: tag a commit of main"; exit 1; }
+          [[ -f "docs/releases/$TAG.md" ]] \
+            || { echo "::error::No docs/releases/$TAG.md: write the release notes first"; exit 1; }
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Package the evidence
+        run: |
+          mkdir -p evidence
+          for name in test-reports coverage-report scan-reports regression-report; do
+            [[ -d "artifacts/$name" ]] || { echo "::error::artifact $name is missing"; exit 1; }
+            (cd "artifacts/$name" && zip -qr "../../evidence/$TAG-$name.zip" .)
+          done
+          # The newest load run (#59): its k6 summary and the ledger measurement. Run names end in MMDDHHMM.
+          k6=$(find load/results -mindepth 1 -maxdepth 1 -type d | awk '{print substr($0, length($0) - 7) " " $0}' | sort | tail -1 | cut -d' ' -f2)
+          (cd "$(dirname "$k6")" && zip -qr "$GITHUB_WORKSPACE/evidence/$TAG-k6-$(basename "$k6").zip" "$(basename "$k6")")
+          (cd evidence && sha256sum ./*.zip > SHA256SUMS)
+          ls -l evidence
+          echo "K6_RUN=$(basename "$k6")" >> "$GITHUB_ENV"
+
+      - name: Write the notes
+        run: |
+          {
+            cat "docs/releases/$TAG.md"
+            echo
+            deploy/scripts/escaped-defects.sh "$REF"
+            echo
+            echo "## Evidence attached"
+            echo
+            echo "| File | What |"
+            echo "| --- | --- |"
+            echo "| \`$TAG-test-reports.zip\` | JUnit XML of every unit (surefire) and integration (failsafe) test |"
+            echo "| \`$TAG-coverage-report.zip\` | JaCoCo HTML, XML and CSV per module, and the figures against each floor |"
+            echo "| \`$TAG-scan-reports.zip\` | Trivy (dependencies) and gitleaks (secrets) reports |"
+            echo "| \`$TAG-regression-report.zip\` | The Newman regression suite's report and the services' logs |"
+            echo "| \`$TAG-k6-$K6_RUN.zip\` | The latest load run's k6 summary and ledger measurement (\`load/results/$K6_RUN\`) |"
+            echo "| \`SHA256SUMS\` | SHA-256 of each file |"
+            echo
+            echo "Built and tested by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          } > notes.md
+          cat notes.md
+
+      - name: Publish
+        if: github.event_name == 'push'
+        run: gh release create "$TAG" evidence/* --verify-tag --title "PayLink GH $TAG" --notes-file notes.md
+
+      - name: Upload the preview (dry run)
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-preview
+          path: |
+            evidence/
+            notes.md

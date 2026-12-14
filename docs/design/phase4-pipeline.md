@@ -277,6 +277,22 @@ flowchart LR
   `load/results/` to the GitHub Release.
 - **Escaped defects:** label `found-after-merge` on bug issues; `docs/metrics.md` counts them per
   release.
+- **Decided while building (#87):**
+  - **One workflow, `release.yml`, publishes**, and only after "Build and test" (a full `clean
+    verify`, every coverage floor), "Scans" and "Regression" pass, on a tag that is on `main` and
+    has notes in `docs/releases/<tag>.md`. The regression workflow is called from it
+    (`workflow_call`) instead of firing on the tag too, so a release can't publish without it.
+  - **The release builds and tests again** rather than reusing the PR's CI run: the tagged commit is
+    what is shown, and the evidence comes from one run.
+  - **Escaped defects are counted from GitHub**, by `deploy/scripts/escaped-defects.sh`: issues
+    labelled `found-after-merge` opened since the previous tag. The table goes into the notes.
+  - **A dry run** (Run workflow, a version) does everything but publish and uploads the evidence
+    and notes as an artifact, so the first release could be checked before its tag existed.
+  - **UAT is a Markdown checklist** in business words, signed off in a PR before the tag. There is
+    no app yet, so the scenarios are walked in Postman against the stack that
+    `KEEP_RUNNING=1 regression/run.sh` leaves up.
+  - **Evidence:** zips of the JUnit, JaCoCo, scan and regression reports, the newest `load/results/`
+    run, and `SHA256SUMS`.
 
 ## Out of scope
 
