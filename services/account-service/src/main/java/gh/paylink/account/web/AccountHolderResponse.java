@@ -18,7 +18,7 @@ public record AccountHolderResponse(
         if (names.length == 1) {
             return names[0];
         }
-        String last = names[names.length - 1];
-        return names[0] + " " + last.substring(0, last.offsetByCodePoints(0, 1)).toUpperCase() + ".";
+        // Show the whole last name: partners asked for it.
+        return names[0] + " " + names[names.length - 1];
     }
 }
