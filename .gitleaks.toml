@@ -1,0 +1,18 @@
+# gitleaks configuration (ADR 005, #81). The default rules, plus allowances for values that look like
+# secrets but are not. Each allowance is as narrow as it can be and says why; see docs/security.md.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Example Idempotency-Key values (random UUIDs) in the developer portal's sample requests"
+condition = "AND"
+paths = ['''^docs/portal/''']
+regexTarget = "line"
+regexes = ['''Idempotency-Key: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
+
+[[allowlists]]
+description = "The test-only OTP HMAC key (a counting pattern). Real keys come from deploy/scripts/dev-secrets.sh into ignored .env files"
+condition = "AND"
+paths = ['''/src/test/''']
+regexes = ['''^00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff$''']

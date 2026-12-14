@@ -8,8 +8,9 @@ Update this at the end of every working session so the next one starts where thi
 
 Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on the board (42
 points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
-`docs/76-adr-005-pipeline` (PR #89); #77 (coverage gate) on `feat/77-coverage-gate`, stacked on
-it. Next: #81 (security baseline) before any scan gate, and #78. #73 (parallel dispatch) is carried over from Phase 3.
+merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR #91). #81
+(security baseline) is on `feat/81-security-baseline`. Next: #82 and #83 (scan gates), #84 (fix the
+three high findings by 2027-01-13), #78. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -270,7 +271,15 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - 2026-12-14: #77, coverage gate: `jacoco:check` in `verify`, line and branch floors per module in
   each POM (one point under the lowest of four clean runs; ADR 005 amended, since runs differ by up
   to 0.8 points). Before: 91.59% lines, 78.77% branches overall; per module in `docs/metrics.md`.
-  `deploy/scripts/coverage.sh` prints figures against floors; measure after `clean verify`
+  `deploy/scripts/coverage.sh` prints figures against floors; measure after `clean verify`. PR #92
+- 2026-12-14: #81, security baseline on `main` at cd92043 (`docs/security.md`): Trivy 0.77.0 on the
+  Boot jars found 6 findings, 3 high (lz4-java 1.11.2 and snappy-java 1.1.10.7, both from
+  kafka-clients 4.4.0, in transfer-service and notification-service; unmanaged by Boot's BOM; no
+  Kafka compression configured, so low exposure), 0 critical; the portal's only npm package clean.
+  gitleaks 8.30.1 over 47 commits: 6 false positives (portal example idempotency keys, the test OTP
+  key), allowed narrowly in `.gitleaks.toml`. GitHub secret scanning: 0. CodeQL's baseline comes with
+  #83's first run. Tools downloaded at pinned versions and checked against their SHA-256 (Trivy had a
+  supply-chain compromise in March 2026 in v0.69.4 to 0.69.6; 0.77.0 is an immutable release)
 
 ## Next
 
