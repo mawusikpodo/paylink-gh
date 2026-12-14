@@ -27,6 +27,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,9 @@ class OutboxIT extends IntegrationTest {
 
     @Autowired
     private TransactionTemplate transaction;
+
+    @Autowired
+    private MeterRegistry meters;
 
     private final UUID amaLogin = UUID.randomUUID();
     private KafkaConsumer<String, String> consumer;
@@ -138,6 +142,9 @@ class OutboxIT extends IntegrationTest {
         }
         sleep(Duration.ofSeconds(4)); // longer than a send's timeout: at least one round has failed
         assertThat(ids).allSatisfy(id -> assertThat(unsent(id)).as("waiting in the outbox").isEqualTo(4));
+        // What an alert watches (Phase 5): the backlog and how long its oldest row has waited.
+        assertThat(gauge("paylink.outbox.pending")).isGreaterThanOrEqualTo(12);
+        assertThat(gauge("paylink.outbox.oldest.age")).isGreaterThanOrEqualTo(3);
 
         Containers.KAFKA.getDockerClient().unpauseContainerCmd(Containers.KAFKA.getContainerId()).exec();
 
@@ -150,6 +157,8 @@ class OutboxIT extends IntegrationTest {
                 .as("transfer %s's events, in order", id)
                 .containsExactly("PENDING", "DEBITED", "SENT", "COMPLETED"));
         awaitTrue(() -> ids.stream().allMatch(id -> unsent(id) == 0), "rows marked sent");
+        awaitTrue(() -> gauge("paylink.outbox.pending") == 0 && gauge("paylink.outbox.oldest.age") == 0,
+                "the backlog gauges back to zero");
     }
 
     @Test
@@ -263,6 +272,10 @@ class OutboxIT extends IntegrationTest {
     private static String header(ConsumerRecord<String, String> record, String name) {
         Header header = record.headers().lastHeader(name);
         return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
+    }
+
+    private double gauge(String name) {
+        return meters.get(name).gauge().value();
     }
 
     private static void awaitTrue(BooleanSupplier condition, String what) {

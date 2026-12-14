@@ -26,9 +26,10 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 Before: the clean build of 2026-12-14 (489 tests), with `*Application` classes excluded. The lowest
 of that run and the three latest CI runs on `main` sets each floor: rounded down, less one point.
 (The oldest CI run predates simulator-support's current code, so it counts for the other modules only.)
-The "after" column fills in with #78.
+After (#78): clean build of 2026-12-14 for the two modules #78 raised; their floors moved to one point
+under the new figures. The other modules are unchanged.
 
-| Module | Lines % | Branches % | Line floor | Branch floor | After |
+| Module | Lines % | Branches % | Line floor | Branch floor | After (#78) |
 | --- | --- | --- | --- | --- | --- |
 | ghipss-simulator | 100.00 | 96.43 | 99 | 95 | |
 | momo-simulator | 99.02 | 93.75 | 98 | 92 | |
@@ -37,9 +38,9 @@ The "after" column fills in with #78.
 | auth-service | 95.78 | 86.54 | 94 | 85 | |
 | account-service | 94.32 | 75.86 | 93 | 74 | |
 | onboarding-service | 91.71 | 82.67 | 90 | 81 | |
-| transfer-service | 88.40 | 74.53 | 87 | 73 | |
+| transfer-service | 88.40 | 74.53 | 87 → 92 | 73 → 80 | 93.95 / 81.13 |
 | common | 80.85 | 73.53 | 79 | 72 | |
-| simulator-support | 74.68 | 63.64 | 73 | 62 | |
+| simulator-support | 74.68 | 63.64 | 73 → 99 | 62 → 92 | 100.00 / 93.18 |
 
 ## Phase 3: protections off and on (#59)
 

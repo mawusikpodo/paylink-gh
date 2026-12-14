@@ -76,6 +76,26 @@ class RailGuardTest {
     }
 
     @Test
+    void aCallerInterruptedWhileWaitingStopsAtOnceAndKeepsItsInterrupt() {
+        // A shutting-down dispatch job is interrupted: it must not retry, and must still see the interrupt.
+        Thread.currentThread().interrupt();
+        try {
+            assertThatExceptionOfType(RailUnavailableException.class).isThrownBy(() -> guard.call(() -> {
+                attempts.incrementAndGet();
+                sleep(Duration.ofMillis(100));
+                return "paid";
+            })).satisfies(e -> {
+                assertThat(e.retryable()).isFalse();
+                assertThat(e).hasMessageContaining("interrupted");
+            });
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            assertThat(attempts.get()).isLessThanOrEqualTo(1);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void aSlowCallIsAbandonedAtTheTimeLimit() {
         long start = System.nanoTime();
 

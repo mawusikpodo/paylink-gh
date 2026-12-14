@@ -10,8 +10,9 @@ Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on th
 points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
 merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR #91). #81
 (security baseline, PR #93), #84 (fixes, PR #94) and #82 (scan gates, PR #95) are merged; "Dependency
-scan" and "Secret scan" are required on `main`. #83 (CodeQL) is on `feat/83-codeql` (PR #98).
-Next: #78, #79, #80. #73 (parallel dispatch) is carried over from Phase 3.
+scan" and "Secret scan" are required on `main`. #83 (CodeQL, PR #98) is merged and "CodeQL" is
+required too; Dependabot's first update (PR #97) is merged. #78 (coverage) is on
+`test/78-transfer-coverage`. Next: #79, #80. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -299,8 +300,20 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   alerts. Fixed: log injection in the gateway's request log (anything but printable ASCII now `_`,
   `RequestLogFilterTest`) and `bash` by relative path in `KongRouteIT`. The high one,
   `java/spring-disabled-csrf-protection` in `PayLinkResourceServer`, is a false positive (stateless,
-  bearer tokens, no cookies; the login form keeps CSRF on): dismiss it once `main` is analyzed, then
-  require the "CodeQL" check (app 57789, GitHub Advanced Security)
+  bearer tokens, no cookies; the login form keeps CSRF on): dismissed on `main` as a false positive,
+  and the "CodeQL" check (app 57789, GitHub Advanced Security) is now required. Four required checks
+- 2026-12-14: PR #97, Dependabot's first: Maven wrapper 3.10.3, bucket4j 8.23.0, lz4-java 1.15.0. It
+  asked for a `dependencies` label that did not exist (now created) and ignored `@dependabot rebase`
+  (rebased through the API instead)
+- 2026-12-14: #78, coverage: `TransferServiceTest` (24 cases: refusals, reversals that can't post
+  yet, reconciliation outcomes, callback conflicts, key races, optimistic-lock retries; neighbours
+  mocked, repository a map), `TransferExceptionHandlerTest` (the two 503s and the 409), outbox
+  gauges checked in `OutboxIT` while Kafka is down, `FaultsEndpointTest`. Found a bug: an
+  interrupted caller got Resilience4j's `AcquirePermissionCancelledException` out of `RailGuard`,
+  past the services' rail handling (a 500 instead of "stays DEBITED"); now a non-retryable
+  `RailUnavailableException`. transfer-service 88.40 → 93.95 lines, 74.53 → 81.13 branches (floors
+  92/80); simulator-support 74.68 → 100 / 63.64 → 93.18 (floors 99/92). The rail clients' HTTP
+  error paths are left to #79 (WireMock)
 
 ## Next
 
@@ -310,7 +323,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 4: #77 next, then #81 before #82 and #83 (baseline before gates). #73 when convenient
+- [ ] Phase 4: #79, #80, then #85 to #88. #73 when convenient
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
       (auth-service and notification-service need it)
 - [ ] Flagged transfers have no admin endpoint or screen yet: settle them by the runbook until

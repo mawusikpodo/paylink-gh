@@ -89,4 +89,37 @@ class FaultInjectorTest {
         injector.afterRecording(Outcome.TIME_OUT, Duration.ofMillis(100));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(100));
     }
+
+    @Test
+    void lostCallbacksFollowTheirRate() {
+        FaultInjector injector = new FaultInjector(draws(0.05, 0.5));
+        injector.set(new Faults(0, 0, 0, Duration.ZERO, 0, 0, 0.1));
+
+        assertThat(injector.nextLostCallback()).isTrue();
+        assertThat(injector.nextLostCallback()).isFalse();
+    }
+
+    @Test
+    void aHeldCallInterruptedOnShutdownAnswersAtOnceAndKeepsTheInterrupt() {
+        FaultInjector injector = new FaultInjector(draws());
+        Thread.currentThread().interrupt();
+        try {
+            long start = System.nanoTime();
+            injector.afterRecording(Outcome.TIME_OUT, Duration.ofSeconds(5));
+
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void aTimeOutWithNoDelayIsNotHeld() {
+        FaultInjector injector = new FaultInjector(draws());
+
+        long start = System.nanoTime();
+        injector.afterRecording(Outcome.TIME_OUT, Duration.ZERO);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(500));
+    }
 }
