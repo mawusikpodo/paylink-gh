@@ -77,6 +77,6 @@ Each allowance in `.gitleaks.toml` is limited to those paths and that exact valu
 | Rule | Severity (score) | Where | Found | Status | Fixed / dismissed | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | java/spring-disabled-csrf-protection | High (8.8) | `libs/common` `PayLinkResourceServer` | 2026-12-14 | To dismiss as false positive once `main` is analyzed | | Every chain built from it is stateless (`SessionCreationPolicy.STATELESS`) and authenticates by bearer token in the `Authorization` header; no service sets a cookie, so a browser can't be made to send credentials. auth-service's login form, the one cookie session, is a separate chain (`defaultChain`) with CSRF protection on. Review if any API ever accepts a cookie |
-| java/log-injection | Medium (6.1) | api-gateway `RequestLogFilter` | 2026-12-14 | Fixed | 2026-12-14 (0 days) | The request line's method and path were logged as sent. Not exploitable today (Tomcat refuses raw line breaks; logs are JSON), but control characters now become `_` (`RequestLogFilterTest`) |
+| java/log-injection | Medium (6.1) | api-gateway `RequestLogFilter` | 2026-12-14 | Fixed | 2026-12-14 (0 days) | The request line's method and path were logged as sent. Not exploitable today (Tomcat refuses raw line breaks; logs are JSON), but anything outside printable ASCII now becomes `_` (`RequestLogFilterTest`) |
 | java/relative-path-command | Medium (5.4) | account-service `KongRouteIT` (test code) | 2026-12-14 | Fixed | 2026-12-14 (0 days) | A test ran `bash` from `PATH`; now `/bin/bash` |
 

@@ -13,6 +13,11 @@ class RequestLogFilterTest {
     }
 
     @Test
+    void anythingButPrintableAsciiBecomesAnUnderscore() {
+        assertThat(RequestLogFilter.forLog("/api/v1/caf\u00e9\u2028x")).isEqualTo("/api/v1/caf__x");
+    }
+
+    @Test
     void anOrdinaryPathIsLoggedAsItIs() {
         assertThat(RequestLogFilter.forLog("/api/v1/transfers/3f2a9c1e?accountId=a%0Ab"))
                 .isEqualTo("/api/v1/transfers/3f2a9c1e?accountId=a%0Ab");

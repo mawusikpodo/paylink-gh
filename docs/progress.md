@@ -296,7 +296,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   all three pinned to GitHub Actions (app 15368). Admins can still bypass ("enforce for admins" off)
 - 2026-12-14: #83, CodeQL: `.github/workflows/codeql.yml` on PRs, `main` and Mondays; Java compiled
   with Maven, JavaScript without a build; `security-extended`. Baseline on `main` as it stood: 3 Java
-  alerts. Fixed: log injection in the gateway's request log (control characters now `_`,
+  alerts. Fixed: log injection in the gateway's request log (anything but printable ASCII now `_`,
   `RequestLogFilterTest`) and `bash` by relative path in `KongRouteIT`. The high one,
   `java/spring-disabled-csrf-protection` in `PayLinkResourceServer`, is a false positive (stateless,
   bearer tokens, no cookies; the login form keeps CSRF on): dismiss it once `main` is analyzed, then

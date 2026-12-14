@@ -25,12 +25,13 @@ public class RequestLogFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(RequestLogFilter.class);
 
     /**
-     * The method and path come from the client. Line breaks and other control characters become
-     * {@code _}, so a request can't forge a log line (CodeQL java/log-injection, #83). Tomcat already
-     * refuses them raw and the logs are JSON; this keeps it true if either changes.
+     * The method and path come from the client. Anything but printable ASCII becomes {@code _}, so a
+     * request can't forge a log line (CodeQL java/log-injection, #83). A valid request line is
+     * printable ASCII already (other bytes arrive percent-encoded), Tomcat refuses raw line breaks
+     * and the logs are JSON; this keeps it true if any of that changes.
      */
     static String forLog(String value) {
-        return value == null ? null : value.replaceAll("[\\r\\n\\p{Cntrl}]", "_");
+        return value == null ? null : value.replaceAll("[^\\x20-\\x7E]", "_");
     }
 
     @Override
