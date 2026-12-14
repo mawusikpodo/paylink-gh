@@ -1,0 +1,140 @@
+# Design note: testing and the secure pipeline (Phase 4)
+
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decision record:** [ADR 005](../adr/005-test-strategy-and-secure-pipeline.md) (test layers, tools, gates, SLAs)
+- **Stories:** #76 to #88
+
+## Goal
+
+A pull request with a failing test, a coverage drop or a high or critical vulnerability cannot be
+merged into `main`, and the before and after numbers for coverage and vulnerabilities are recorded.
+Done when three throwaway PRs, one of each, are each blocked by a named check (#88).
+
+## The pipeline
+
+```mermaid
+flowchart LR
+    PR([Pull request]) --> lint[Lint<br/>Spotless check]
+    PR --> secrets[Secret scan<br/>gitleaks]
+    PR --> codeql[CodeQL<br/>Java, JavaScript]
+    lint --> unit[Unit tests<br/>surefire]
+    unit --> it[Integration tests<br/>failsafe, Testcontainers]
+    unit --> deps[Dependency scan<br/>trivy on Boot jars and npm]
+    it --> cov[Coverage gate<br/>jacoco:check per module]
+    cov --> spec[OpenAPI spec check]
+    secrets --> merge{All required<br/>checks green}
+    codeql --> merge
+    deps --> merge
+    spec --> merge
+    merge --> main([Merge to main])
+```
+
+| Job (required check name) | Runs | Fails when | Story |
+|---|---|---|---|
+| `Lint` | `./mvnw spotless:check` | An unused import, trailing whitespace or a missing final newline | #85 |
+| `Unit tests` | `./mvnw verify -DskipITs`, uploads jars, `jacoco.exec` and reports | A `*Test` fails | #85 |
+| `Integration tests` | `./mvnw verify -DskipUTs` (surefire skipped by a property), uploads `jacoco-it.exec` | A `*IT` fails | #85 |
+| `Coverage gate` | Merges both exec files per module, `jacoco:report` and `jacoco:check` | A module's line or branch coverage is under its floor | #77, #85 |
+| `Dependency scan` | `trivy rootfs` on each Spring Boot jar from `Unit tests`; `trivy fs docs/portal` | HIGH or CRITICAL with a fixed version, not in `.trivyignore` or past its expiry | #82 |
+| `Secret scan` | `gitleaks git` over the PR's commits | Any finding not allowed in `.gitleaks.toml` | #82 |
+| `CodeQL` | GitHub's CodeQL action, `security-extended` queries | A HIGH or CRITICAL alert (code scanning merge protection) | #83 |
+
+The OpenAPI spec check stays in the integration job: the `*ApiIT` classes regenerate the specs.
+Building images, scanning them and pushing to GHCR are Phase 5 and join this pipeline then.
+
+**Time budget:** 15 minutes from push to the last check. Today `./mvnw verify` takes about 6 minutes
+on this laptop and 7 to 9 on a GitHub runner. Lint, secrets and CodeQL run alongside the build;
+the integration job is the long pole.
+
+**Branch protection:** `main` requires all seven checks, an up-to-date branch, linear history and
+resolved conversations. "Build and test" is removed from the required list in the same change that
+adds the new jobs, so no PR waits for a check that no longer runs.
+
+## Coverage (#77, #78)
+
+- `jacoco-maven-plugin` gets a `check` execution in the parent POM with `BUNDLE` rules for
+  `LINE` and `BRANCH` `COVEREDRATIO`. Each module sets its floors as properties
+  (`<jacoco.line.minimum>0.88</jacoco.line.minimum>`), so raising one is a one-line diff in that
+  module's POM.
+- Floors start at each module's figure on the day #77 measures it, rounded down to a whole percent.
+  #78 raises transfer-service (88% lines today) to at least 92% and simulator-support (75%) to at
+  least 85%, then raises their floors.
+- Excluded: `**/*Application.class` and generated sources (Spring Cloud Contract's generated tests
+  are test code, so they are not measured anyway).
+- What is not counted: code exercised only inside a container (a service jar started by another
+  service's test). Each service's own tests have to cover it.
+
+## Contracts (#80)
+
+```mermaid
+flowchart LR
+    subgraph account-service build
+        C[contracts/*.groovy or *.yml] --> G[Generated tests<br/>against AccountController]
+        C --> S[stubs jar<br/>account-service-stubs]
+    end
+    subgraph transfer-service build
+        S --> R[Stub Runner<br/>WireMock in the test]
+        R --> T[AccountClient tests]
+    end
+```
+
+- Contracts cover what transfer-service calls: `GET /accounts/{id}` (owner, 403, unknown account),
+  `POST /internal/postings` (debit to a wallet or a clearing account, credit, reversal, the same
+  posting id again) and the problem responses it handles (403, 404, 409, 422 with their `code`).
+- account-service's generated tests use a base class with a `@WebMvcTest` slice and mocked services,
+  because the contract tests the API's shape, not the ledger; the ledger stays covered by its ITs.
+- transfer-service runs its client against the stubs from the reactor build (account-service is
+  built first; the parent POM's module order already says so).
+- The existing ITs that run the real account-service jar stay. Contracts catch an API change in
+  account-service's own build, before anything else is built.
+
+## WireMock (#79)
+
+- `org.wiremock.integrations.testcontainers:wiremock-testcontainers-module` starts
+  `wiremock/wiremock` at a pinned tag; transfer-service's MoMo and GhIPSS base URLs point at it.
+- Stubbed replies the simulators never give: malformed JSON, a missing `status`, an unknown status,
+  a `200` whose body is a problem document, headers sent then a body that stalls past the 3 s time
+  limit, a connection reset.
+- Every case asserts the transfer's state afterwards (left `SENT` or `DEBITED` for the jobs, or
+  reversed once) and that the wallet was debited at most once.
+
+## Security scanning (#81 to #84)
+
+- **Baseline first (#81).** One run of CodeQL, trivy on the built jars and gitleaks over the full
+  history on `main` as it stands on the day, before any gate. Every finding becomes a row in
+  `docs/security.md`, and the counts by severity are the "before" number in `docs/metrics.md`.
+- **Then the gates (#82, #83),** then the fixes within their SLA (#84): critical 7 days, high 30,
+  medium 90.
+- `docs/security.md` columns: id (CVE, GHSA or rule), severity, module, found, status (open, fixed,
+  accepted), fixed or accepted on, note (the upgrade, or the reason it is accepted and when it is
+  reviewed).
+- `.trivyignore` entries carry a comment with the reason and an `exp:` date, so an acceptance can't
+  outlive its review.
+- Tool versions: trivy, gitleaks and the WireMock image are pinned in the workflow or test code,
+  and downloaded binaries are checked against their published SHA-256. Actions are pinned to a major
+  version as today, and Dependabot keeps them current.
+
+## Regression, UAT and evidence (#86, #87)
+
+- **Regression suite:** a Newman collection in `regression/` (run in the pinned
+  `postman/newman` image) against the docker-compose stack. Journeys: sign-up and OTP, KYC
+  approval, wallet transfer, MoMo transfer, bank transfer with name enquiry, idempotent retry, the
+  rate limit, the partner name enquiry. Runs on demand (`workflow_dispatch`) and on a `v*` tag.
+  The one-time code comes from onboarding-service's console log, as in the existing ITs.
+- **UAT:** `docs/uat/<version>.md`, scenarios in business words ("customer sends GHS 50 to a MoMo
+  number and receives an SMS"), each with expected result, actual result and pass or fail, and a
+  sign-off line for the person acting as the business user.
+- **Release workflow:** on a `v*` tag, build, run everything, then attach the JUnit and JaCoCo
+  reports, scan results (SARIF and tables), the Newman report and the newest k6 summary in
+  `load/results/` to the GitHub Release.
+- **Escaped defects:** label `found-after-merge` on bug issues; `docs/metrics.md` counts them per
+  release.
+
+## Out of scope
+
+- Image builds, image scanning and GHCR (Phase 5).
+- Mutation testing (PIT). Worth a try once coverage is gated, to check the tests assert something.
+- DAST (an OWASP ZAP scan against the running stack). Phase 10 if time allows.
+- Playwright (Phase 8, with the web app) and Android tests (Phase 9).
+- Performance regression gates in CI; k6 stays a manual, plugged-in run (Phase 3 retro).
