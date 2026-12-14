@@ -55,9 +55,12 @@
         <jacoco.line.minimum>1.00</jacoco.line.minimum>
         <jacoco.branch.minimum>1.00</jacoco.branch.minimum>
         <jacoco.haltOnFailure>true</jacoco.haltOnFailure>
-        <!-- #85: CI's integration job sets it, to run failsafe only (failsafe has skipITs). -DskipTests still
-             skips both. -->
+        <!-- #85: CI's integration job sets it, to run failsafe only (failsafe has skipITs). -->
         <skipUTs>false</skipUTs>
+        <!-- -DskipTests skips both. Failsafe 3.6 (from Spring Boot 4.2) no longer reads the skipTests
+             property, only skipITs, so skipITs follows skipTests unless set itself (#86). -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
     </properties>
 
     <dependencyManagement>

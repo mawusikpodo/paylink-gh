@@ -63,8 +63,9 @@ adds the new jobs, so no PR waits for a check that no longer runs.
   coverage gate measures. The dependency scan still builds its own jars, as #82 decided: it runs
   alongside, off the critical path.
 - **Surefire is skipped by `skipUTs`** (new, parent POM), failsafe by its own `skipITs`. `-DskipTests`
-  still skips both locally. Each test job runs `verify` with `-Djacoco.haltOnFailure=false`: only the
-  coverage gate fails on a floor, on merged data (`jacoco:merge@merge-ci`, then `report` and `check`
+  skips both, but only since #86: failsafe 3.6 (from Spring Boot 4.2) stopped reading the
+  `skipTests` property, so `skipITs` now defaults to `skipTests` in the parent POM. Each test job
+  runs `verify` with `-Djacoco.haltOnFailure=false`: only the coverage gate fails on a floor, on merged data (`jacoco:merge@merge-ci`, then `report` and `check`
   by execution id; the merge is bound to no phase, so a local `verify` is unchanged).
 - **Lint is Spotless 3.12.0** with three rules: unused imports, trailing whitespace, a final
   newline. The first run found two unused imports. `./mvnw spotless:apply` fixes what it reports.
