@@ -11,10 +11,12 @@ import org.junit.jupiter.api.Test;
 
 class SignupTest {
 
+    private static final String CODE_HASH = "a".repeat(64);
+
     private final Instant now = Instant.parse("2026-12-11T10:00:00Z");
 
     private Signup signup() {
-        return new Signup(UUID.randomUUID(), "Ama Mensah", "+233241234567", "a".repeat(64), now,
+        return new Signup(UUID.randomUUID(), "Ama Mensah", "+233241234567", CODE_HASH, now,
                 now.plus(Duration.ofMinutes(5)));
     }
 
@@ -101,6 +103,7 @@ class SignupTest {
 
     @Test
     void toStringNamesNoPersonalData() {
-        assertThat(signup().toString()).doesNotContain("Ama", "Mensah", "+233", "aaaa");
+        // The whole hash, not a piece of it: a random UUID can contain "aaaa" (#90).
+        assertThat(signup().toString()).doesNotContain("Ama", "Mensah", "+233", CODE_HASH);
     }
 }
