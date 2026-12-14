@@ -24,6 +24,15 @@ public class RequestLogFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RequestLogFilter.class);
 
+    /**
+     * The method and path come from the client. Line breaks and other control characters become
+     * {@code _}, so a request can't forge a log line (CodeQL java/log-injection, #83). Tomcat already
+     * refuses them raw and the logs are JSON; this keeps it true if either changes.
+     */
+    static String forLog(String value) {
+        return value == null ? null : value.replaceAll("[\\r\\n\\p{Cntrl}]", "_");
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return request.getRequestURI().startsWith("/actuator/");
@@ -37,12 +46,14 @@ public class RequestLogFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
         } finally {
             long millis = (System.nanoTime() - started) / 1_000_000;
+            String method = forLog(request.getMethod());
+            String path = forLog(request.getRequestURI());
             log.atInfo()
-                    .addKeyValue("method", request.getMethod())
-                    .addKeyValue("path", request.getRequestURI())
+                    .addKeyValue("method", method)
+                    .addKeyValue("path", path)
                     .addKeyValue("status", response.getStatus())
                     .addKeyValue("durationMs", millis)
-                    .log("{} {} {} {} ms", request.getMethod(), request.getRequestURI(), response.getStatus(), millis);
+                    .log("{} {} {} {} ms", method, path, response.getStatus(), millis);
         }
     }
 }

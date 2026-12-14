@@ -233,7 +233,7 @@ class KongRouteIT {
         assertThat(SCRIPT).as("the Kong config script, run from the module directory").exists();
         Path out = Files.createTempFile("kong", ".yml");
         out.toFile().deleteOnExit();
-        ProcessBuilder script = new ProcessBuilder("bash", SCRIPT.toString(),
+        ProcessBuilder script = new ProcessBuilder("/bin/bash", SCRIPT.toString(),
                 TOKENS.writePrivateKeyPem().toString(), out.toString())
                 .redirectErrorStream(true);
         script.environment().putAll(settings);
