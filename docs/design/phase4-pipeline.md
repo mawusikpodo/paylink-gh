@@ -248,6 +248,26 @@ flowchart LR
   approval, wallet transfer, MoMo transfer, bank transfer with name enquiry, idempotent retry, the
   rate limit, the partner name enquiry. Runs on demand (`workflow_dispatch`) and on a `v*` tag.
   The one-time code comes from onboarding-service's console log, as in the existing ITs.
+- **Decided while building (#86):**
+  - Customers and the ADMIN **log in the way the web app does** (PKCE, the login form with its CSRF
+    token, the code exchange), not with tokens signed by the test key as `load/run.sh` does. The
+    login is part of every journey, so the suite checks it too. The ADMIN is created for the run
+    (`PAYLINK_ADMIN_*`, random password).
+  - **The one-time code** comes from onboarding-service's log, as planned. Newman cannot read files,
+    so `regression/otp-reader.py` serves it on 127.0.0.1 for the run only.
+  - **The stack runs from the jars, started by `regression/run.sh`**, like `load/run.sh`. There are
+    no service images until Phase 5. Postgres, Redis and Kafka come from docker compose.
+  - **Money in** goes through account-service's internal ledger API with transfer-service's
+    client, because no customer-facing cash-in exists. It is a separate "Setup" folder, not
+    presented as a journey.
+  - **The rate limit** journey uses a second customer, so the bucket starts full and the test can
+    check 9…0 and then 429 exactly. The first customer's journeys stay within ten transfer requests.
+  - **The collection is generated** by `regression/build-collection.py`: its tests are JavaScript
+    in JSON, painful to edit and review by hand. Both files are committed.
+  - **Proof it catches a regression:** with transfer-service's protections off, the idempotent
+    retry fails three assertions (the balance shows the double debit, GHS 305.00 for 315.00).
+  - **In CI:** `regression.yml` runs on demand, on a `v*` tag, and on a PR that changes the suite.
+    It is not a required check.
 - **UAT:** `docs/uat/<version>.md`, scenarios in business words ("customer sends GHS 50 to a MoMo
   number and receives an SMS"), each with expected result, actual result and pass or fail, and a
   sign-off line for the person acting as the business user.

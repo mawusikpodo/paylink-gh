@@ -46,3 +46,7 @@ local.properties
 
 # Load runs (#59): wallets and customer tokens for one run; results/ is kept
 load/.work/
+
+# Regression runs (#86): the run's secrets and logs; results/ is ignored too (CI uploads it)
+regression/.work/
+regression/results/

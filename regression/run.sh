@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# #86: the regression suite, the main journeys through the gateway, against a local stack.
+# See docs/runbooks/regression.md.
+#
+#   regression/run.sh
+#
+# Needs: the jars built (./mvnw install -DskipTests), deploy/.env and deploy/secrets from
+# deploy/scripts/dev-secrets.sh, Java 21, Docker, curl, python3. Starts Postgres, Redis and Kafka
+# (docker compose) if they are not up, then the gateway, auth-, account-, transfer- and
+# onboarding-service and both simulators from their jars, and stops those when done: their ports
+# must be free. Results go to regression/results/<run>/ (JUnit XML and the console report).
+set -euo pipefail
+
+NEWMAN_IMAGE=${NEWMAN_IMAGE:-postman/newman:6.1.3-alpine}
+OTP_READER_PORT=${OTP_READER_PORT:-8899}
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+run="r$(date -u +%m%d%H%M%S)"
+work="$root/regression/.work/$run"
+results="$root/regression/results/$run"
+mkdir -p "$work/logs" "$results"
+chmod 700 "$work"
+java=${JAVA_HOME:+$JAVA_HOME/bin/}java
+compose=(docker compose -f "$root/deploy/docker-compose.yml")
+
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+
+# --- Preconditions ---------------------------------------------------------------------------
+"$java" -version 2>&1 | grep -q 'version "21' || { echo "Java 21 needed (set JAVA_HOME)" >&2; exit 1; }
+[[ -f "$root/deploy/.env" && -f "$root/deploy/secrets/auth-signing-key.pem" ]] \
+  || { echo "No local secrets: run deploy/scripts/dev-secrets.sh" >&2; exit 1; }
+for port in 8080 8180 9000 8081 8082 8083 8085 8086 8185 8186 "$OTP_READER_PORT"; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "Port $port is in use: stop what runs there first" >&2
+    exit 1
+  fi
+done
+jar() { ls "$root/$1/target/"$(basename "$1")-[0-9]*.jar 2>/dev/null | head -1; }
+modules=(services/auth-service services/account-service services/transfer-service services/onboarding-service
+         services/api-gateway simulators/momo-simulator simulators/ghipss-simulator)
+for module in "${modules[@]}"; do
+  [[ -n "$(jar "$module")" ]] || { echo "No jar for $module: ./mvnw install -DskipTests" >&2; exit 1; }
+done
+set -a
+# shellcheck disable=SC1091
+source "$root/deploy/.env"
+set +a
+
+log "Run $run: infrastructure"
+"${compose[@]}" up -d --wait postgres redis kafka > "$work/logs/compose.log" 2>&1 \
+  || { cat "$work/logs/compose.log" >&2; exit 1; }
+
+# --- Start the stack -------------------------------------------------------------------------
+pids=()
+stop() {
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+}
+trap stop EXIT
+
+start() { # module, then environment assignments
+  local module=$1; shift
+  local name; name=$(basename "$module")
+  # From the module's folder, like spring-boot:run, so ../../deploy/.env and the signing key resolve.
+  (cd "$root/$module" && exec env "$@" "$java" -jar "$(jar "$module")" > "$work/logs/$name.log" 2>&1) &
+  pids+=($!)
+}
+healthy() { # url, name
+  for _ in $(seq 1 120); do
+    curl -fs "$1" > /dev/null 2>&1 && return 0
+    sleep 1
+  done
+  echo "$2 did not become healthy; see $work/logs/$2.log" >&2
+  exit 1
+}
+
+# An ADMIN for this run only: auth-service creates it at start-up if it does not exist.
+admin_username="regression-$run@paylink.test"
+admin_password=$(openssl rand -hex 16)
+
+start services/auth-service PAYLINK_ADMIN_USERNAME="$admin_username" PAYLINK_ADMIN_PASSWORD="$admin_password"
+start simulators/momo-simulator
+start simulators/ghipss-simulator
+healthy http://localhost:9000/actuator/health auth-service
+start services/account-service
+healthy http://localhost:8081/actuator/health account-service
+# GhIPSS sends no callbacks: check SENT bank transfers every 2 s, not 15, so the suite need not wait.
+start services/transfer-service GHIPSS_POLL_INTERVAL=2s
+start services/onboarding-service
+start services/api-gateway
+healthy http://localhost:8082/actuator/health transfer-service
+healthy http://localhost:8083/actuator/health onboarding-service
+healthy http://localhost:8180/actuator/health api-gateway
+healthy http://localhost:8185/admin/health momo-simulator
+healthy http://localhost:8186/admin/health ghipss-simulator
+python3 "$root/regression/otp-reader.py" "$work/logs/onboarding-service.log" "$OTP_READER_PORT" &
+pids+=($!)
+log "Stack up"
+
+# --- The suite -------------------------------------------------------------------------------
+# Secrets go in a file only this user can read, not on a command line.
+(umask 077 && cat > "$work/environment.json") <<EOF
+{"name": "local stack, run $run", "values": [
+  {"key": "gateway", "value": "http://localhost:8080"},
+  {"key": "auth", "value": "http://localhost:9000"},
+  {"key": "accountService", "value": "http://localhost:8081"},
+  {"key": "otpReader", "value": "http://localhost:$OTP_READER_PORT"},
+  {"key": "adminUsername", "value": "$admin_username"},
+  {"key": "adminPassword", "value": "$admin_password"},
+  {"key": "ledgerClient", "value": "transfer-service"},
+  {"key": "ledgerSecret", "value": "$TRANSFER_SERVICE_CLIENT_SECRET"},
+  {"key": "partnerClient", "value": "demo-partner"},
+  {"key": "partnerSecret", "value": "$DEMO_PARTNER_CLIENT_SECRET"}
+]}
+EOF
+
+log "Newman ($NEWMAN_IMAGE)"
+status=0
+docker run --rm --network host -u "$(id -u):$(id -g)" -v "$root/regression:/etc/newman" "$NEWMAN_IMAGE" \
+  run paylink.postman_collection.json \
+  --environment ".work/$run/environment.json" \
+  --working-dir /etc/newman \
+  --reporters cli,junit --reporter-junit-export "results/$run/junit.xml" \
+  --color off --no-insecure-file-read \
+  | tee "$results/newman.txt" || status=$?
+cp "$work/logs/"*.log "$results/" 2>/dev/null || true
+if (( status == 0 )); then log "Passed. Results in regression/results/$run"; else log "FAILED. Results in regression/results/$run"; fi
+exit $status

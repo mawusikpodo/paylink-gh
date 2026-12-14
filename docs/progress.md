@@ -13,7 +13,10 @@ merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR 
 scan" and "Secret scan" are required on `main`. #83 (CodeQL, PR #98) is merged and "CodeQL" is
 required too; Dependabot's first update (PR #97) is merged. #78 (coverage, PR #99) is merged.
 #79 (WireMock edge cases, PR #104) is merged. #80 (contract tests, PR #105) is
-merged. #85 (one CI job per gate) is on `ci/85-pipeline-jobs` (PR #106). Next: #86, #87, #88. #73 (parallel dispatch) is carried over from Phase 3.
+merged. #85 (one CI job per gate, PR #106) is
+merged; the required checks on `main` are now Lint, Unit tests, Integration tests, Coverage gate,
+Dependency scan, Secret scan and CodeQL. #86 (regression suite) is on `test/86-newman-suite`.
+Next: #88, then #87. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -334,6 +337,11 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   Coverage gate (merges both jobs' JaCoCo data, `jacoco:merge@merge-ci`). 9 min 34 s push to last
   check (was about 7 min for one "Build and test"). Required checks on `main` change from "Build
   and test" to Lint, Unit tests, Integration tests and Coverage gate when PR #106 merges
+- 2026-12-14: #86, regression suite: a Newman collection (`regression/`) of 9 folders through the
+  gateway: sign-up and code, KYC and approval, wallet, MoMo, bank with name enquiry, idempotent
+  retry, rate limit, partner name enquiry. Real logins (PKCE). `regression/run.sh` starts the stack
+  from the jars; 82 requests, 73 assertions, under a minute. With protections off it catches the
+  double debit. `docs/runbooks/regression.md`; CI on demand, on `v*` tags, on PRs changing the suite
 
 ## Next
 
