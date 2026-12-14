@@ -12,7 +12,7 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 | Duplicate debits under retries | 3 | 618 (GHS 15,745.36 taken twice; 618 client retries) | 0 (606 client retries) | 2026-12-14 | same runs; ledger debits on the runs' wallets: 25,124 for 24,506 intents before, 24,363 for 24,363 after |
 | Line / branch coverage (%), all modules | 4 | 91.59 / 78.77 (2,876 of 3,140 lines, 731 of 928 branches); not enforced | | 2026-12-14 | `./mvnw clean verify` then `deploy/scripts/coverage.sh`; per module below |
 | Escaped defects per release | 4 | | | | |
-| High/critical vulnerabilities open | 4 | | | | |
+| High/critical vulnerabilities open | 4 | 3 high, 0 critical (6 findings in all: lz4-java and snappy-java via kafka-clients, in 2 services); 0 secrets in 47 commits | | 2026-12-14 | `docs/security.md` (Trivy 0.77.0 on the Boot jars, gitleaks 8.30.1 on history); CodeQL baseline comes with #83 |
 | Releases per week / rollbacks | 5 | | | | |
 | Change failure rate (%) | 5 | | | | |
 | Mean time to recovery (min) | 6 | | | | |

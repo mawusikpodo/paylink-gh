@@ -124,6 +124,9 @@ flowchart LR
 - `docs/security.md` columns: id (CVE, GHSA or rule), severity, module, found, status (open, fixed,
   accepted), fixed or accepted on, note (the upgrade, or the reason it is accepted and when it is
   reviewed).
+- `deploy/scripts/security-scan.sh` runs Trivy and gitleaks the same way locally and in CI: it
+  downloads the pinned versions, checks their SHA-256, then scans the built jars and the history.
+  Reports go to `target/security/`.
 - `.trivyignore` entries carry a comment with the reason and an `exp:` date, so an acceptance can't
   outlive its review.
 - Tool versions: trivy, gitleaks and the WireMock image are pinned in the workflow or test code,
