@@ -1,0 +1,61 @@
+name: Regression
+
+# #86: the main journeys through the gateway (regression/), against the whole stack started from
+# the jars. On demand, on a release tag (#87 makes the release wait for it), and on a PR that changes
+# the suite itself. Not on every PR, and not a required check: the test jobs in ci.yml cover each
+# service; this checks them working together.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+    paths: ["regression/**", ".github/workflows/regression.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    name: Regression suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # The same Maven cache as ci.yml.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Build the jars (no tests; ci.yml runs them)
+        run: ./mvnw -B -ntp install -DskipTests
+
+      # Throwaway secrets for this run: a signing key and client secrets that live only on the runner.
+      - name: Make local secrets
+        run: deploy/scripts/dev-secrets.sh
+
+      - name: Run the suite
+        run: regression/run.sh
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: regression-report
+          path: regression/results/
+          if-no-files-found: warn
