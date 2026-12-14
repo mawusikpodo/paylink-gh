@@ -9,8 +9,9 @@ Update this at the end of every working session so the next one starts where thi
 Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on the board (42
 points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
 merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR #91). #81
-(security baseline, PR #93) and #84 (fixes, PR #94) are merged. #82 (scan gates in CI) is on
-`feat/82-scan-gates`. Next: #83 (CodeQL), #78. #73 (parallel dispatch) is carried over from Phase 3.
+(security baseline, PR #93), #84 (fixes, PR #94) and #82 (scan gates, PR #95) are merged; "Dependency
+scan" and "Secret scan" are required on `main`. #83 (CodeQL) is on `feat/83-codeql` (PR #98).
+Next: #78, #79, #80. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -290,7 +291,16 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   and its `expired_at` hasn't passed) and "Secret scan" (gitleaks over every commit), both through
   `deploy/scripts/security-scan.sh deps|secrets`, alongside the build. `.github/dependabot.yml`:
   weekly Maven (Spring grouped, minor and patch grouped, majors ignored), Actions and npm. The
-  portal's `@redocly/cli` moved into `docs/portal/package.json` with a lock file (`npm ci`)
+  portal's `@redocly/cli` moved into `docs/portal/package.json` with a lock file (`npm ci`). Shown
+  failing on GitHub with throwaway PR #96 (closed). PR #95; both checks then made required on `main`,
+  all three pinned to GitHub Actions (app 15368). Admins can still bypass ("enforce for admins" off)
+- 2026-12-14: #83, CodeQL: `.github/workflows/codeql.yml` on PRs, `main` and Mondays; Java compiled
+  with Maven, JavaScript without a build; `security-extended`. Baseline on `main` as it stood: 3 Java
+  alerts. Fixed: log injection in the gateway's request log (control characters now `_`,
+  `RequestLogFilterTest`) and `bash` by relative path in `KongRouteIT`. The high one,
+  `java/spring-disabled-csrf-protection` in `PayLinkResourceServer`, is a false positive (stateless,
+  bearer tokens, no cookies; the login form keeps CSRF on): dismiss it once `main` is analyzed, then
+  require the "CodeQL" check (app 57789, GitHub Advanced Security)
 
 ## Next
 

@@ -38,7 +38,7 @@ flowchart LR
 | `Coverage gate` | Merges both exec files per module, `jacoco:report` and `jacoco:check` | A module's line or branch coverage is under its floor | #77, #85 |
 | `Dependency scan` | `deploy/scripts/security-scan.sh deps`: its own `clean package`, then `trivy rootfs` on each Spring Boot jar and `trivy fs docs/portal` | HIGH or CRITICAL with a fixed version, not in `.trivyignore.yaml` or past its expiry | #82 |
 | `Secret scan` | `deploy/scripts/security-scan.sh secrets`: `gitleaks git` over every commit | Any finding not allowed in `.gitleaks.toml` | #82 |
-| `CodeQL` | GitHub's CodeQL action, `security-extended` queries | A HIGH or CRITICAL alert (code scanning merge protection) | #83 |
+| `CodeQL` | `.github/workflows/codeql.yml` (`Analyze (java-kotlin)`, `Analyze (javascript-typescript)`), `security-extended` queries; the check is posted by code scanning | The PR adds an alert of high severity or above (the default protection rule); dismissed alerts don't count | #83 |
 
 The OpenAPI spec check stays in the integration job: the `*ApiIT` classes regenerate the specs.
 Building images, scanning them and pushing to GHCR are Phase 5 and join this pipeline then.
@@ -152,6 +152,21 @@ flowchart LR
   failed the scan on its 3 high findings; accepting them with `expired_at: 2027-01-13` passed;
   the same entries dated 2026-12-01 failed again. A throwaway clone with a private key and an API
   key committed failed the secret scan with both.
+
+### Decided while building (#83)
+
+- **The gate is GitHub's own "CodeQL" check,** posted by code scanning (GitHub Advanced Security)
+  on every PR the workflow analyzes. With the default protection rule it fails when the PR adds an
+  alert of high severity or above, and it honours dismissals, so a reviewed false positive doesn't
+  block every later PR. A script failing on any high in the SARIF would do neither. The
+  `Analyze (…)` jobs only analyze and upload; they fail on errors, not on alerts.
+- **Java is compiled with Maven** (`build-mode: manual`, `clean test-compile`), so the analysis sees
+  real types and dependencies. About 3.5 minutes, alongside the build. JavaScript needs no build.
+- **Dismiss only after `main` is analyzed.** Alerts on `main` don't exist until the workflow has run
+  there, so the CSRF false positive is dismissed (reason and comment through the API) right after
+  the merge, and "CodeQL" becomes a required check after that.
+- **Test code is analyzed too.** One baseline alert was in a test; it was fixed rather than
+  excluded, because test helpers run on developers' machines and CI.
 
 ## Regression, UAT and evidence (#86, #87)
 
