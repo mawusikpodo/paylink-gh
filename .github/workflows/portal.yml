@@ -29,6 +29,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: docs/portal/package-lock.json
+
+      # The lock file pins @redocly/cli and its checksum; npm ci refuses anything else (#82).
+      - name: Install the portal's tools
+        run: npm ci --prefix docs/portal --ignore-scripts --no-audit --no-fund
 
       - name: Build (Redoc pages and the guide)
         run: node docs/portal/build.mjs site

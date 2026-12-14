@@ -14,7 +14,7 @@ Counted from the day a finding is first seen.
 | Medium | 90 days | As above |
 | Low | Next dependency update | Accept |
 
-An accepted finding is listed here and in `.trivyignore` (or `.gitleaks.toml`) with its reason
+An accepted finding is listed here and in `.trivyignore.yaml` (or `.gitleaks.toml`) with its reason
 and an expiry date. When the date passes, the build fails again until the finding is fixed or
 reviewed.
 

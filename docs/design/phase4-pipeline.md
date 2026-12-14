@@ -36,8 +36,8 @@ flowchart LR
 | `Unit tests` | `./mvnw verify -DskipITs`, uploads jars, `jacoco.exec` and reports | A `*Test` fails | #85 |
 | `Integration tests` | `./mvnw verify -DskipUTs` (surefire skipped by a property), uploads `jacoco-it.exec` | A `*IT` fails | #85 |
 | `Coverage gate` | Merges both exec files per module, `jacoco:report` and `jacoco:check` | A module's line or branch coverage is under its floor | #77, #85 |
-| `Dependency scan` | `trivy rootfs` on each Spring Boot jar from `Unit tests`; `trivy fs docs/portal` | HIGH or CRITICAL with a fixed version, not in `.trivyignore` or past its expiry | #82 |
-| `Secret scan` | `gitleaks git` over the PR's commits | Any finding not allowed in `.gitleaks.toml` | #82 |
+| `Dependency scan` | `deploy/scripts/security-scan.sh deps`: its own `clean package`, then `trivy rootfs` on each Spring Boot jar and `trivy fs docs/portal` | HIGH or CRITICAL with a fixed version, not in `.trivyignore.yaml` or past its expiry | #82 |
+| `Secret scan` | `deploy/scripts/security-scan.sh secrets`: `gitleaks git` over every commit | Any finding not allowed in `.gitleaks.toml` | #82 |
 | `CodeQL` | GitHub's CodeQL action, `security-extended` queries | A HIGH or CRITICAL alert (code scanning merge protection) | #83 |
 
 The OpenAPI spec check stays in the integration job: the `*ApiIT` classes regenerate the specs.
@@ -127,11 +127,31 @@ flowchart LR
 - `deploy/scripts/security-scan.sh` runs Trivy and gitleaks the same way locally and in CI: it
   downloads the pinned versions, checks their SHA-256, then scans the built jars and the history.
   Reports go to `target/security/`.
-- `.trivyignore` entries carry a comment with the reason and an `exp:` date, so an acceptance can't
-  outlive its review.
+- `.trivyignore.yaml` entries carry a `statement` (the reason) and an `expired_at` date, Trivy's own
+  fields, so an acceptance can't outlive its review.
 - Tool versions: trivy, gitleaks and the WireMock image are pinned in the workflow or test code,
   and downloaded binaries are checked against their published SHA-256. Actions are pinned to a major
   version as today, and Dependabot keeps them current.
+
+### Decided while building (#82)
+
+- **The dependency scan builds its own jars** (`clean package`, no tests, about 2 minutes) instead
+  of waiting for the build job's. It runs alongside the build, so a PR waits no longer, and it
+  doesn't need 400 MB of jars passed between jobs. #85 can revisit this when it splits the build.
+- **Always scan a clean build.** Without `clean`, Spring Boot's repackaging kept the old nested
+  library jars after a version change, so a scan would have reported libraries that were no longer
+  in the build, or missed new ones.
+- **The secret scan reads every commit, not just the PR's.** The whole history is about 1.5 MB
+  and takes under a second, and it also catches a secret on a branch merged without the check.
+- **The portal's tool has a `package.json` and lock file** in `docs/portal`, so `npm ci` checks
+  its integrity and Dependabot can update it. `build.mjs` runs the installed copy instead of
+  `npx -y`, which fetched whatever the registry served.
+- **Two runs of Trivy per target:** one records every finding as JSON for `docs/security.md`, one
+  applies the gate (high or critical, fixed version available, ignore file honoured).
+- **Shown working, locally:** transfer-service rebuilt with the old lz4-java and snappy-java
+  failed the scan on its 3 high findings; accepting them with `expired_at: 2027-01-13` passed;
+  the same entries dated 2026-12-01 failed again. A throwaway clone with a private key and an API
+  key committed failed the secret scan with both.
 
 ## Regression, UAT and evidence (#86, #87)
 

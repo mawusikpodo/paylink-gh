@@ -1,0 +1,13 @@
+# Accepted dependency findings (ADR 005, #82). The dependency scan fails on any HIGH or CRITICAL
+# finding that has a fixed version, unless it is listed here. Every entry needs a statement saying
+# why it is accepted and an expired_at date, at most 30 days for a high and 7 for a critical
+# (docs/security.md); when the date passes, the scan fails again. Add the same finding to
+# docs/security.md as "Accepted". Example:
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths: ["BOOT-INF/lib/example-1.2.3.jar"]
+#     statement: Not reachable, PayLink never calls Example.parse(); upgrade blocked by #123
+#     expired_at: 2027-01-31
+
+vulnerabilities: []
