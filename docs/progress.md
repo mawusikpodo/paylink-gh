@@ -11,7 +11,7 @@ board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-
 Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
 #64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66), #56 (outbox, PR #68), #58
 (reconciliation, PR #70), #57 (notification-service, PR #71). #59, the load runs and the Phase 3 gate,
-is on branch `feat/59-load-test`; the gate is ticked in the plan. Follow-up: #73 (parallel dispatch).
+is on branch `feat/59-load-test`; the gate is ticked in the plan. Follow-up: #73 (parallel dispatch). Retro: `docs/retros/phase3.md`.
 
 Phase 2 is closed, stretch stories included: #19 to #33 merged (PRs #34 to #48), retro final in
 `docs/retros/phase2.md` (only your own notes are missing); the developer
@@ -264,7 +264,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 3 retro (`docs/retros/phase3.md`), then Phase 4. #73 (parallel dispatch) when convenient
+- [ ] Phase 4: testing and security in CI. #73 (parallel dispatch) when convenient
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
       (auth-service and notification-service need it)
 - [ ] Flagged transfers have no admin endpoint or screen yet: settle them by the runbook until
