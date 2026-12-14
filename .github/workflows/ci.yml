@@ -14,10 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build and test
+  # ADR 005 point 11, #85: one job per gate, each a required check on main, so a red check names
+  # what broke. Lint -> Unit tests -> Integration tests -> Coverage gate; the scans and CodeQL run
+  # alongside. Every job shares the Maven cache below.
+
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -39,17 +43,35 @@ jobs:
           restore-keys: |
             maven-${{ runner.os }}-
 
-      - name: Verify (compile, unit tests, coverage report)
-        run: ./mvnw -B -ntp verify
+      # Unused imports, trailing whitespace, a final newline. Fix with ./mvnw spotless:apply.
+      - name: Check formatting
+        run: ./mvnw -B -ntp spotless:check
 
-      - name: Check the committed OpenAPI specs match the code
-        run: |
-          if [ -n "$(git status --porcelain -- docs/api)" ]; then
-            git status --porcelain -- docs/api
-            git diff -- docs/api
-            echo "::error::docs/api is out of date. Run ./mvnw verify and commit the regenerated specs."
-            exit 1
-          fi
+  unit-tests:
+    name: Unit tests
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      # *Test only (failsafe skipped). The coverage check runs in its own job, on both jobs' data.
+      - name: Compile and run the unit tests
+        run: ./mvnw -B -ntp verify -DskipITs -Djacoco.haltOnFailure=false
 
       # #80: account-service verified the committed pact before transfer-service's tests rewrote it.
       # A difference means the contract changed without account-service being checked against it.
@@ -63,14 +85,121 @@ jobs:
             exit 1
           fi
 
-      - name: Upload test and coverage reports
+      - name: Keep the unit tests' coverage data for the coverage gate
+        run: for f in */*/target/jacoco.exec; do cp "$f" "$(dirname "$f")/jacoco-unit.exec"; done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unit-coverage
+          path: "*/*/target/jacoco-unit.exec"
+          if-no-files-found: error
+
+      - name: Upload the test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
+          name: unit-test-reports
+          path: "**/target/surefire-reports/"
+          if-no-files-found: ignore
+
+  integration-tests:
+    name: Integration tests
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
           path: |
-            **/target/surefire-reports/
-            **/target/site/jacoco/
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      # *IT only (surefire skipped by skipUTs): Testcontainers, the services' and simulators' jars,
+      # WireMock. It compiles again: faster than passing 500 MB of jars between jobs (#85).
+      - name: Build and run the integration tests
+        run: ./mvnw -B -ntp verify -DskipUTs -Djacoco.haltOnFailure=false
+
+      # The *ApiIT classes regenerate the specs.
+      - name: Check the committed OpenAPI specs match the code
+        run: |
+          if [ -n "$(git status --porcelain -- docs/api)" ]; then
+            git status --porcelain -- docs/api
+            git diff -- docs/api
+            echo "::error::docs/api is out of date. Run ./mvnw verify and commit the regenerated specs."
+            exit 1
+          fi
+
+      # The classes are what JaCoCo measures; the unit job compiled the same bytes from the same sources.
+      - name: Keep the integration tests' coverage data and the classes for the coverage gate
+        run: for f in */*/target/jacoco.exec; do cp "$f" "$(dirname "$f")/jacoco-it.exec"; done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: integration-coverage
+          path: |
+            */*/target/jacoco-it.exec
+            */*/target/classes/
+          if-no-files-found: error
+
+      - name: Upload the test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-reports
+          path: "**/target/failsafe-reports/"
+          if-no-files-found: ignore
+
+  coverage:
+    name: Coverage gate
+    needs: [unit-tests, integration-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*-coverage"
+          merge-multiple: true
+
+      # ADR 005 (#77): each module's line and branch coverage against its floors, on the merged data.
+      - name: Merge the coverage data and check each module's floors
+        run: ./mvnw -B -ntp jacoco:merge@merge-ci jacoco:report@report jacoco:check@check
+
+      - name: Coverage per module
+        if: always()
+        run: deploy/scripts/coverage.sh
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: "**/target/site/jacoco/"
           if-no-files-found: ignore
 
   # ADR 005, #82: Trivy on the built Spring Boot jars and the portal's npm tools. Fails on HIGH or
@@ -116,7 +245,7 @@ jobs:
           restore-keys: |
             paylink-tools-${{ hashFiles('deploy/scripts/security-scan.sh') }}-
 
-      - name: Build the jars (no tests; the build job runs them)
+      - name: Build the jars (no tests; the test jobs run them)
         run: ./mvnw -B -ntp clean package -DskipTests
 
       - name: Install the portal's tools

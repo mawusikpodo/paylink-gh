@@ -11,7 +11,6 @@ import gh.paylink.transfer.client.AccountClient;
 import gh.paylink.transfer.client.PostingRequest;
 import gh.paylink.transfer.domain.Transfer;
 import gh.paylink.transfer.domain.TransferRepository;
-import gh.paylink.transfer.domain.TransferStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Connection;
