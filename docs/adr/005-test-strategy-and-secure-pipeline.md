@@ -1,0 +1,126 @@
+# ADR 005: Test strategy and the secure pipeline
+
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Design note:** [phase4-pipeline.md](../design/phase4-pipeline.md)
+
+## Context
+
+After Phase 3 the build has 489 tests (235 unit, 254 integration) and one CI check, "Build and
+test", which runs `./mvnw verify` and compares the generated OpenAPI specs with `docs/api`. Nothing
+fails the build when coverage drops, when a dependency has a known vulnerability, when a secret is
+committed, or when account-service changes an API that transfer-service relies on. Line coverage
+ranges from 99% (ghipss-simulator) to 88% (transfer-service) and 75% (simulator-support, own tests
+only).
+
+Integration tests already run against real infrastructure: Postgres, Redis and Kafka in
+Testcontainers, and the services and rail simulators as real jars in containers. That catches what
+mocks hide, but two gaps remain. The simulators only fail in the ways they were written to fail, and
+a service tested against the real jar of another only finds a broken API when both are built
+together.
+
+Phase 4's gate: **a PR with a failing test, a coverage drop or a critical vulnerability cannot be
+merged.**
+
+## Decision
+
+1. **Five test layers, each with one job.**
+
+   | Layer | Tools | Owns | Runs in |
+   |---|---|---|---|
+   | Unit | JUnit 5, AssertJ, Mockito | Rules: ledger, state machine, validation, parsing | surefire (`*Test`) |
+   | Slice | `@WebMvcTest`, `@DataJpaTest` on Postgres | Controllers, JSON, security rules, repositories | surefire / failsafe |
+   | Integration | Testcontainers: Postgres, Redis, Kafka, real service and simulator jars, WireMock for rails | A service with real infrastructure and real neighbours | failsafe (`*IT`) |
+   | Contract | Spring Cloud Contract | transfer-service ↔ account-service API | both services' builds |
+   | End to end | Newman regression suite; k6 smoke; Playwright from Phase 8 | Main journeys through the gateway | on demand and before a release tag |
+
+   No mocked database or broker in an integration test (unchanged from CLAUDE.md).
+2. **WireMock only for replies the simulators can't give**, run as a container
+   (`wiremock/wiremock`, pinned) through the Testcontainers module: malformed JSON, missing fields,
+   unknown statuses, a body that stalls after the headers, a reset connection. A container keeps
+   WireMock's Jetty off the services' classpath, where it would fight Spring Boot's dependency
+   versions and the enforcer's convergence rule. Tests against the real simulator jars stay.
+3. **Spring Cloud Contract for transfer-service → account-service.** Contracts live in
+   account-service (`src/test/resources/contracts/`), written from what transfer-service calls. The
+   account-service build generates tests from them and fails when it breaks one; it also publishes a
+   stubs jar that transfer-service's client tests run against. It is in the Spring Cloud 2026.0
+   release train already in the parent POM, and both services are in this repo, so there is no
+   broker to run.
+4. **Coverage gate per module, at today's numbers.** JaCoCo's `check` goal runs in `verify` with a
+   minimum per module for line and branch coverage, set at the module's current figure rounded down
+   to a whole percent. The gate stops a drop; it does not demand a jump. A minimum may only go up,
+   except through a change to this ADR. Unit and integration runs already write to one
+   `jacoco.exec` (failsafe uses the same agent); code that runs only inside another service's
+   container is not counted. Exclusions: generated code and `*Application` classes, nothing else
+   without a comment saying why.
+5. **CodeQL for static analysis.** Free for a public repository, results in GitHub's security tab,
+   no external account or token. It runs on PRs and weekly on `main`, for Java and for the
+   JavaScript in `docs/portal`.
+6. **Trivy for dependencies, on what ships.** After the build, `trivy rootfs` scans each service's
+   Spring Boot jar, so the versions checked are the ones packaged, after BOMs and overrides. `trivy
+   fs` covers `docs/portal`'s npm lock file. The same tool scans images in Phase 5. The binary is
+   downloaded at a pinned version and its checksum checked, rather than pulled through a third-party
+   action.
+7. **gitleaks for secrets**, on every PR (the PR's commits) and once over the whole history for the
+   baseline. Pinned binary, checksum checked. Test fixtures that look like secrets go in
+   `.gitleaks.toml` with a reason.
+8. **What fails the build:** a HIGH or CRITICAL dependency finding that has a fixed version, a HIGH
+   or CRITICAL CodeQL alert, and any gitleaks finding. Findings with no fix yet do not fail the build
+   but are logged. An accepted finding is listed in `.trivyignore` with its reason and an expiry
+   date, and in `docs/security.md`; when the date passes, the build fails again.
+9. **Vulnerability SLAs**, from the day a finding is first seen: critical 7 days, high 30 days,
+   medium 90 days, low at the next dependency update. Each finding is a row in `docs/security.md`
+   (id, severity, module, found, fixed or accepted, reason). No fix available: mitigate if the code
+   path is reachable, accept until a fix ships, and review on the expiry date.
+10. **Dependabot** opens weekly update PRs for Maven, GitHub Actions and npm, grouped by ecosystem
+    (minor and patch together) so a week brings a handful of PRs, not dozens. Security updates come
+    as soon as they are published.
+11. **The pipeline runs as separate jobs, each a required check on `main`:** lint, unit tests,
+    integration tests, coverage gate, dependency scan, secret scan and CodeQL. Fast checks fail
+    first, and a red check says what broke. Lint is Spotless, limited to unused imports, trailing
+    whitespace and a final newline, so it reformats nothing that exists. The whole pipeline stays
+    under 15 minutes on GitHub's runners.
+12. **Evidence per release.** A `v*` tag runs the regression suite and attaches the JUnit and
+    JaCoCo reports, scan results, regression report and latest k6 summary to the GitHub Release.
+    Each release has a UAT checklist of business scenarios, signed off by someone acting as the
+    business user. Bugs found after merge carry the `found-after-merge` label, counted per release.
+
+## Alternatives considered
+
+- **SonarCloud instead of CodeQL.** It adds a coverage and code-smell dashboard, but needs an
+  external account and a token in CI, and its free plan's quality gate mostly repeats what JaCoCo
+  and CodeQL already check. Not now.
+- **OWASP Dependency-Check instead of Trivy.** Mature for Maven, but it needs an NVD API key, its
+  first run downloads the whole NVD feed (minutes, and rate-limited without a key), and it reports
+  more false matches from CPE names. Trivy matches by package coordinates against the GitHub
+  advisory database and is also the Phase 5 image scanner: one tool, one ignore file.
+- **Trivy on the POMs (`trivy fs .`) instead of the built jars.** It has to resolve parents and
+  BOMs from Maven Central itself and can disagree with what Maven packaged. Scanning the jars checks
+  exactly what would run.
+- **Pact instead of Spring Cloud Contract.** Pact is the better choice across teams and languages,
+  with a broker and consumer-owned contracts. Here both sides are Spring in one repo, and the
+  Android and web clients use OpenAPI-generated types (Phases 8 and 9) instead. Revisit if a
+  non-Spring service appears.
+- **A coverage target of 80% across the project.** Every module is already above it, so it would
+  allow a drop of up to 19 points unnoticed. Per-module floors at today's figures catch a drop of
+  one point.
+- **Mocking the rail clients' HTTP layer in-process (MockRestServiceServer).** Faster, but it skips
+  the real HTTP client, its timeouts and Resilience4j's time limiter, which are exactly what the
+  edge cases test.
+- **Google Java Format or Palantir through Spotless.** A one-time reformat of every file buries
+  history in a large diff for little gain on a codebase that is already consistent.
+- **Error Prone.** Catches real bugs at compile time, but on JDK 21 it needs `--add-exports` flags
+  in `.mvn/jvm.config` and slows every compile. CodeQL covers most of the same ground; revisit if
+  CodeQL misses something it would have caught.
+
+## Consequences
+
+- Seven required checks instead of one. A PR shows which gate failed without opening a log.
+- Coverage can't fall without someone editing a number in a POM, which shows in review.
+- account-service can no longer change a response transfer-service reads without failing its own
+  build first; the contracts must be updated with transfer-service's client in the same PR.
+- Dependabot adds a few PRs a week to review and merge.
+- Each Spring Boot jar is scanned after the build, so the dependency scan job depends on the build
+  and can't run first. The secret scan and CodeQL can.
+- Unfixable findings sit in `.trivyignore` with an expiry date and come back when it passes, so
+  none is forgotten.

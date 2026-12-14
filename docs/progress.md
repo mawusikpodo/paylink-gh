@@ -6,12 +6,13 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 3 (weeks 7 to 9): rail simulators, idempotency and resilience. Stories #49 to #59 are on the
-board (46 points). Merged: #49 (ADR 004 and the design note, PR #60), #50 (momo-simulator, PR #61).
-Merged: #51 (ghipss-simulator, PR #62), #52 (idempotency keys, PR #63), #53 (MoMo transfers, PR
-#64), #54 (bank transfers, PR #65), #55 (Resilience4j, PR #66), #56 (outbox, PR #68), #58
-(reconciliation, PR #70), #57 (notification-service, PR #71). #59, the load runs and the Phase 3 gate,
-is on branch `feat/59-load-test`; the gate is ticked in the plan. Follow-up: #73 (parallel dispatch). Retro: `docs/retros/phase3.md`.
+Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on the board (42
+points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
+`docs/76-adr-005-pipeline`. Next: #77 (coverage baseline and gate), then #81 (security baseline)
+before any scan gate. #73 (parallel dispatch) is carried over from Phase 3.
+
+Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
+`docs/retros/phase3.md` (only your own notes are missing).
 
 Phase 2 is closed, stretch stories included: #19 to #33 merged (PRs #34 to #48), retro final in
 `docs/retros/phase2.md` (only your own notes are missing); the developer
@@ -255,6 +256,15 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   checked 50 bank transfers every 15 s and did not skip flagged ones; it now pages through all of them
   (`BankStatusJobIT`). The run keeps the machine awake and discards itself after a sleep. Parallel
   dispatch of DEBITED transfers is #73. Build: 489 tests (235 unit, 254 integration)
+- 2026-12-14: Phase 4 stories #76 to #88 created on the board (Phase 4, estimates, Backlog), from
+  the plan's Phase 4 section and the Phase 3 retro's actions
+- 2026-12-14: #76, ADR 005 (`docs/adr/005-test-strategy-and-secure-pipeline.md`) and
+  `docs/design/phase4-pipeline.md`: five test layers; WireMock in a container, only for replies the
+  simulators can't give; Spring Cloud Contract for transfer-service → account-service; JaCoCo floors
+  per module at today's figures (line and branch, only ever raised); CodeQL; trivy on the built Boot
+  jars and the portal's npm lock; gitleaks; fail on HIGH/CRITICAL with a fix, accepted findings in
+  `.trivyignore` with an expiry; SLAs critical 7 / high 30 / medium 90 days; Dependabot grouped
+  weekly; seven required checks under a 15-minute budget (CI takes 7 to 9 minutes today)
 
 ## Next
 
@@ -264,7 +274,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 4: testing and security in CI. #73 (parallel dispatch) when convenient
+- [ ] Phase 4: #77 next, then #81 before #82 and #83 (baseline before gates). #73 when convenient
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
       (auth-service and notification-service need it)
 - [ ] Flagged transfers have no admin endpoint or screen yet: settle them by the runbook until
