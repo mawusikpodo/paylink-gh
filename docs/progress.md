@@ -15,8 +15,10 @@ required too; Dependabot's first update (PR #97) is merged. #78 (coverage, PR #9
 #79 (WireMock edge cases, PR #104) is merged. #80 (contract tests, PR #105) is
 merged. #85 (one CI job per gate, PR #106) is
 merged; the required checks on `main` are now Lint, Unit tests, Integration tests, Coverage gate,
-Dependency scan, Secret scan and CodeQL. #86 (regression suite) is on `test/86-newman-suite`.
-Next: #88, then #87. #73 (parallel dispatch) is carried over from Phase 3.
+Dependency scan, Secret scan and CodeQL. #86 (regression suite, PR #107) is merged. #88 (the gate
+demo) is done: throwaway PRs #109 to #111 were each blocked by their check and closed unmerged; the
+retro is in `docs/retros/phase4.md` (your notes missing), and the plan's Phase 4 gate is ticked. Its
+docs are on `docs/88-gate-demo`. Next: #87 (release evidence, v0.4.0), the last Phase 4 story. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -342,6 +344,15 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   retry, rate limit, partner name enquiry. Real logins (PKCE). `regression/run.sh` starts the stack
   from the jars; 82 requests, 73 assertions, under a minute. With protections off it catches the
   double debit. `docs/runbooks/regression.md`; CI on demand, on `v*` tags, on PRs changing the suite
+- 2026-12-14: #108 (`found-after-merge`): `-DskipTests` had stopped skipping integration tests since
+  Spring Boot 4.2 (failsafe 3.6 no longer reads the property); the parent POM defaults `skipITs` to
+  `skipTests`. Found by the regression workflow's first run. Fixed in PR #107
+- 2026-12-14: #88, Phase 4 gate demo: three throwaway PRs, each blocked by its named required check
+  and closed unmerged: #109 failing test (Unit tests: `AccountHolderResponseTest`), #110 coverage
+  drop (Coverage gate: transfer-service branches 78.48% against 80%), #111 critical CVE (Dependency
+  scan: commons-text 1.9, CVE-2022-42889). Coverage after the phase 94.48 / 83.54% (was 91.59 /
+  78.77); 0 vulnerabilities of any severity on `main`; 563 tests (295 unit, 268 integration). Retro:
+  `docs/retros/phase4.md`
 
 ## Next
 
@@ -351,7 +362,8 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 4: #79, #80, then #85 to #88. #73 when convenient
+- [ ] Phase 4: #87 (release evidence, v0.4.0) is the last story. #73 when convenient
+- [ ] Add your own notes to `docs/retros/phase4.md`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
       (auth-service and notification-service need it)
 - [ ] Flagged transfers have no admin endpoint or screen yet: settle them by the runbook until

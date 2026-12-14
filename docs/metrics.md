@@ -10,8 +10,9 @@ attached to the GitHub Release, and link it here. Each row becomes one CV bullet
 | Services where one transfer's correlation ID appears in the logs | 2 | n/a (no gateway, no IDs) | 3 of 3 (gateway, transfer-service, account-service) | 2026-12-11 | `Phase2GateIT` (one transfer through the gateway, every service's JSON logs parsed), CI |
 | Failed transfers under injected faults (%) | 3 | 0.0 (0 of 24,506 FAILED or REVERSED) | 0.0 (0 of 24,363) | 2026-12-14 | `load/results/p3off12140822`, `load/results/p3on12140854`; see below |
 | Duplicate debits under retries | 3 | 618 (GHS 15,745.36 taken twice; 618 client retries) | 0 (606 client retries) | 2026-12-14 | same runs; ledger debits on the runs' wallets: 25,124 for 24,506 intents before, 24,363 for 24,363 after |
-| Line / branch coverage (%), all modules | 4 | 91.59 / 78.77 (2,876 of 3,140 lines, 731 of 928 branches); not enforced | | 2026-12-14 | `./mvnw clean verify` then `deploy/scripts/coverage.sh`; per module below |
+| Line / branch coverage (%), all modules | 4 | 91.59 / 78.77 (2,876 of 3,140 lines, 731 of 928 branches); not enforced | 94.48 / 83.54 (2,993 of 3,168 lines, 802 of 960 branches); a floor per module, required on `main` | 2026-12-14 | Before: `./mvnw clean verify` then `deploy/scripts/coverage.sh`; per module below. After: the Coverage gate's merged report on `main` at a6cb0cc ([run 49406653167](https://github.com/mawusikpodo/paylink-gh/actions/runs/49406653167)) |
 | PR pipeline: required checks / push to last check | 4 | 4 checks ("Build and test", 6 min 56 s, the long pole; scans and CodeQL alongside), about 7 min | 7 checks, one per gate; 9 min 34 s (Lint 16 s → Unit 1 min 5 s → Integration 7 min 38 s → Coverage 23 s); a formatting slip fails in 16 s, a unit test in about 1.5 min | 2026-12-14 | Before: PR #105's run 49358355306. After: PR #106's run 49365716604 (#85); budget 15 min (ADR 005) |
+| Bad PRs that could merge into `main` | 4 | Any: one "Build and test" job, no coverage floor, no scans | 0 of 3: a failing test blocked by Unit tests ([#109](https://github.com/mawusikpodo/paylink-gh/pull/109), [run](https://github.com/mawusikpodo/paylink-gh/actions/runs/49407167484/job/152072518936)); a coverage drop blocked by the Coverage gate ([#110](https://github.com/mawusikpodo/paylink-gh/pull/110), [run](https://github.com/mawusikpodo/paylink-gh/actions/runs/49407186378/job/152079105756)); a critical CVE blocked by the Dependency scan ([#111](https://github.com/mawusikpodo/paylink-gh/pull/111), [run](https://github.com/mawusikpodo/paylink-gh/actions/runs/49407209654/job/152072502532)) | 2026-12-14 | #88; each PR closed unmerged, details below |
 | Escaped defects per release | 4 | | | | |
 | High/critical vulnerabilities open | 4 | 3 high, 0 critical (6 findings in all: lz4-java and snappy-java via kafka-clients, in 2 services); 0 secrets in 47 commits | 0 high, 0 critical (0 findings of any severity); all 6 fixed the day they were found | 2026-12-14 | `docs/security.md` (Trivy 0.77.0 on the Boot jars, gitleaks 8.30.1 on history); CodeQL baseline (#83): 1 high (a false positive, dismissed with its reason), 2 medium (fixed). After: #84 pins lz4-java 1.11.4 and snappy-java 1.1.10.12, rescanned with `deploy/scripts/security-scan.sh` |
 | Releases per week / rollbacks | 5 | | | | |
@@ -76,4 +77,19 @@ What it shows:
   50 transfers every 15 s); sending DEBITED transfers in parallel is left for later.
 - **CV line:** "Under 15% rail failures and client retries, idempotency keys cut duplicate debits from
   618 (GHS 15.7k) to 0 across 24k transfers; no transfer failed or was lost."
+
+## Phase 4 gate demo (#88)
+
+Three throwaway PRs, each with one fault that passes Lint and compiles. Each was blocked by the
+check named for it: GitHub showed the merge state as `BLOCKED`, and every other check passed (or,
+after a failed Unit tests job, was skipped). All three were closed unmerged on 2026-12-14.
+
+| PR | Fault | Blocked by | What the check said |
+| --- | --- | --- | --- |
+| [#109](https://github.com/mawusikpodo/paylink-gh/pull/109) | The name enquiry shows the holder's whole last name | Unit tests | `AccountHolderResponseTest`: expected "Ama M." but was "Ama Mensah". Integration tests and the Coverage gate were skipped |
+| [#110](https://github.com/mawusikpodo/paylink-gh/pull/110) | `TransferFee` in transfer-service: 58 lines, 14 branches, no tests | Coverage gate | transfer-service branches 78.48% against an 80% floor. Lines held at 92.73% against 92%, so the branch floor did the catching |
+| [#111](https://github.com/mawusikpodo/paylink-gh/pull/111) | `commons-text 1.9` in ghipss-simulator | Dependency scan | CVE-2022-42889 (Text4Shell), CRITICAL, fixed in 1.10.0: "ghipss-simulator has HIGH or CRITICAL findings with a fix" |
+
+Vulnerabilities over the phase: 3 high and 0 critical at the baseline (#81), 0 of any severity after
+#84, and still 0 on `main` at the end of the phase. The demo's critical one never reached `main`.
 
