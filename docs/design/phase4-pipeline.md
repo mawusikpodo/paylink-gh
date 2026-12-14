@@ -106,13 +106,44 @@ flowchart LR
 
 ## WireMock (#79)
 
-- `org.wiremock.integrations.testcontainers:wiremock-testcontainers-module` starts
-  `wiremock/wiremock` at a pinned tag; transfer-service's MoMo and GhIPSS base URLs point at it.
+- `wiremock/wiremock` at a pinned tag starts as a plain container; transfer-service's MoMo and
+  GhIPSS base URLs point at it (`/momo`, `/ghipss`). (Planned with the Testcontainers module;
+  changed while building, see below.)
 - Stubbed replies the simulators never give: malformed JSON, a missing `status`, an unknown status,
   a `200` whose body is a problem document, headers sent then a body that stalls past the 3 s time
   limit, a connection reset.
 - Every case asserts the transfer's state afterwards (left `SENT` or `DEBITED` for the jobs, or
   reversed once) and that the wallet was debited at most once.
+
+### Decided while building (#79)
+
+- **No WireMock module or client.** `RailEdgeCasesIT` starts `wiremock/wiremock:3.13.2-3` as a
+  `GenericContainer` and stubs it over the admin API: JSON in, counts out. Response templating
+  echoes the request's `reference`, so a stub answers for whichever transfer the test created.
+- **The jobs are slowed to an hour in that context**, and each test runs its step by hand
+  (`dispatch`, `reconcileSent`, `checkBankTransfer`). Breakers are reset between tests, because a
+  run of bad answers would otherwise open them for the next case.
+- **What a rail's answer must hold to count**, fixed in `MomoClient` and `GhipssClient`:
+  - an acceptance (2xx) must carry the rail's id and our reference, or it is no clear answer. The
+    transfer stays DEBITED and the dispatch job sends it again with the same reference. Before,
+    it became SENT with the rail reference `"null"`, which its real callback could never match;
+  - a status answer must carry a status, and our reference if it names one. Before, a MoMo status
+    without one threw a `NullPointerException` in reconciliation;
+  - a 4xx is a refusal whatever its body. Before, an HTML or plain-text 4xx counted as "no
+    answer", so the transfer was re-sent forever with its money held in clearing.
+- Cases and outcomes:
+
+  | Reply | Outcome |
+  | --- | --- |
+  | 2xx with JSON that can't be parsed | Retried 3 times, then left DEBITED; the resend completes it |
+  | 2xx without the rail id, under another reference, or a 200 holding a problem | DEBITED, never reversed (the money may be out) |
+  | Body that stalls after the headers | Abandoned at the time limit, DEBITED |
+  | Connection reset | Retried 3 times, then left DEBITED |
+  | 4xx with an unreadable body | REVERSED once, reason `MOMO_REFUSED` or `GHIPSS_REFUSED` |
+  | Status: unknown value | SENT; reconciliation waits, then flags it `NO_RAIL_RESULT` |
+  | Status: no status, unreadable, or reset | No answer: reconciliation WAITING, status job tries next round |
+
+  Every case checks that the wallet and the clearing account moved once or not at all.
 
 ## Security scanning (#81 to #84)
 

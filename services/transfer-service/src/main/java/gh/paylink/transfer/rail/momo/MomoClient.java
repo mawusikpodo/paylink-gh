@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
@@ -80,7 +81,13 @@ public class MomoClient {
                         .exchange((request, response) -> {
                             HttpStatusCode status = response.getStatusCode();
                             if (status.is2xxSuccessful()) {
-                                return Optional.ofNullable(response.bodyTo(Disbursement.class));
+                                Disbursement found = response.bodyTo(Disbursement.class);
+                                // #79: no status, or another payout, is no answer about this one.
+                                if (found == null || found.status() == null || !ours(transferId, found.reference())) {
+                                    throw new RailUnavailableException("momo-simulator answered " + status
+                                            + " to a status query without this payout's status", null, true);
+                                }
+                                return Optional.of(found);
                             }
                             if (status.value() == 404) {
                                 return Optional.<Disbursement>empty();
@@ -105,10 +112,18 @@ public class MomoClient {
                     .exchange((request, response) -> {
                         HttpStatusCode status = response.getStatusCode();
                         if (status.is2xxSuccessful()) {
-                            return response.bodyTo(Disbursement.class);
+                            Disbursement accepted = response.bodyTo(Disbursement.class);
+                            // #79: without its id the callback can't be matched to the payout, and another
+                            // reference is another payout. Neither says this one was taken: send it again.
+                            if (accepted == null || accepted.financialTransactionId() == null
+                                    || !transferId.toString().equals(accepted.reference())) {
+                                throw new RailUnavailableException("momo-simulator answered " + status
+                                        + " without this payout's id and reference", null, true);
+                            }
+                            return accepted;
                         }
                         if (status.is4xxClientError() && status.value() != 401 && status.value() != 403) {
-                            RemoteProblem problem = response.bodyTo(RemoteProblem.class);
+                            RemoteProblem problem = problem(response);
                             throw new RailRejectedException(problem == null || problem.code() == null
                                     ? "MOMO_REFUSED" : problem.code(), problem == null ? null : problem.detail());
                         }
@@ -122,5 +137,18 @@ public class MomoClient {
         } catch (RestClientException e) {
             throw new RailUnavailableException("momo-simulator did not answer: " + e.getMessage(), e);
         }
+    }
+
+    /** A refusal's problem document, or null when its body can't be read: a 4xx refuses either way (#79). */
+    private static @Nullable RemoteProblem problem(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
+        try {
+            return response.bodyTo(RemoteProblem.class);
+        } catch (RestClientException e) {
+            return null;
+        }
+    }
+
+    private static boolean ours(UUID transferId, @Nullable String reference) {
+        return reference == null || transferId.toString().equals(reference);
     }
 }

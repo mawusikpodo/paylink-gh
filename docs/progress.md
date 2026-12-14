@@ -11,8 +11,8 @@ points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.
 merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR #91). #81
 (security baseline, PR #93), #84 (fixes, PR #94) and #82 (scan gates, PR #95) are merged; "Dependency
 scan" and "Secret scan" are required on `main`. #83 (CodeQL, PR #98) is merged and "CodeQL" is
-required too; Dependabot's first update (PR #97) is merged. #78 (coverage) is on
-`test/78-transfer-coverage`. Next: #79, #80. #73 (parallel dispatch) is carried over from Phase 3.
+required too; Dependabot's first update (PR #97) is merged. #78 (coverage, PR #99) is merged.
+#79 (WireMock edge cases) is on `test/79-rail-edge-cases`. Next: #80. #73 (parallel dispatch) is carried over from Phase 3.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -314,6 +314,12 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `RailUnavailableException`. transfer-service 88.40 → 93.95 lines, 74.53 → 81.13 branches (floors
   92/80); simulator-support 74.68 → 100 / 63.64 → 93.18 (floors 99/92). The rail clients' HTTP
   error paths are left to #79 (WireMock)
+- 2026-12-14: #79, WireMock: `RailEdgeCasesIT` (14 cases) against `wiremock/wiremock:3.13.2-3` as a
+  plain container, stubbed over its admin API (ADR 005 amended: no module, no client). Found three
+  Phase 3 bugs, each filed with `found-after-merge`: an acceptance without the rail id became SENT
+  with reference "null" (#100); a 4xx with an unreadable body was re-sent forever (#101); a MoMo
+  status without a status threw in reconciliation (#102). Fixed in `MomoClient`/`GhipssClient`.
+  #78's `RailGuard` bug filed after the fact as #103. transfer-service 94.59 / 81.94 (floors kept)
 
 ## Next
 
