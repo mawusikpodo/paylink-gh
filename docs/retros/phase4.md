@@ -1,10 +1,11 @@
 # Retro: Phase 4, testing and secure CI/CD
 
-- **Dates:** 2026-12-14 (planned weeks 10 to 11)
-- **Delivered:** 12 of 13 stories (#76 to #86, #88) through PRs #89, #92 to #95, #98, #99 and
-  #104 to #107, each with CI green and its story closed by `Closes #`. The gate demo used three
-  throwaway PRs (#109 to #111), closed unmerged. #87 (release evidence and the v0.4.0 tag) is the
-  one left; it comes last because its release notes cover the rest. #73 is still carried over
+- **Dates:** 2026-12-14 to 2026-12-15 (planned weeks 10 to 11)
+- **Delivered:** 13 of 13 stories (#76 to #88) through PRs #89, #92 to #95, #98, #99, #104 to
+  #107 and #112 to #114, each with CI green. The gate demo used three throwaway PRs (#109 to #111),
+  closed unmerged. The phase ends with the first release,
+  [v0.4.0](https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0): UAT signed off (12 of 12
+  scenarios pass), published by `release.yml` with its evidence attached. #73 is still carried over
   from Phase 3.
 
 ## Goal and result
@@ -20,6 +21,7 @@
 | The service-to-service contract can't break silently | Met: Pact between transfer-service and account-service; renaming a field fails the provider's build | `AccountServicePactTest`, `TransferServiceContractTest`, runbook `contract-tests.md` |
 | One check per gate, under 15 minutes | Met: seven required checks; 9 min 34 s from push to last check | `ci.yml`, `docs/metrics.md` |
 | The main journeys checked end to end before a release | Met: 9 journeys through the gateway with real logins, in under a minute | `regression/`, runbook `regression.md` |
+| Every release carries its evidence and a business sign-off | Met: v0.4.0 published only after a rebuild, scans and the regression suite passed; test, coverage, scan, regression and k6 reports attached with checksums; UAT signed off; 6 escaped defects counted, all fixed | [v0.4.0](https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0), `docs/uat/v0.4.0.md`, runbook `release.md` |
 
 563 tests in the build at the end of the phase (295 unit, 268 integration), up from 489 at the end
 of Phase 3, plus the regression suite's 73 assertions. Required on `main`: Lint, Unit tests,
@@ -65,13 +67,14 @@ Integration tests, Coverage gate, Dependency scan, Secret scan, CodeQL.
 - **Required checks have to change with the workflow.** Renaming the CI job meant changing branch
   protection in the same step as the merge. Otherwise every open PR would wait for a check that no
   longer runs.
+- **Maven Central throttling, on the release path too.** The v0.4.0 dry run's regression job got
+  HTTP 429 fetching a plugin, while three jobs downloaded at once; a re-run of that job passed. The
+  release didn't publish meanwhile, which is the point of making it wait for every job.
 - **Trivy's own supply chain.** Trivy had a compromised release in March 2026. The scripts
   download a pinned, immutable release and check its SHA-256 before running it.
 
 ## Deliberately left for later
 
-- #87: the release workflow, the evidence attached to a GitHub Release, the UAT sign-off and the
-  v0.4.0 tag.
 - Image builds, image scanning and GHCR come in Phase 5 with the deployments. Today's scans cover
   the jars and the portal's npm lock.
 - Mutation testing (PIT), to check the tests assert something and don't just run code.
@@ -88,7 +91,8 @@ Integration tests, Coverage gate, Dependency scan, Secret scan, CodeQL.
   takes URLs from its environment file, so only `run.sh`'s start-up part is local.
 - When a tool's behaviour matters to a gate (a skip flag, a severity, a threshold), test the gate
   with a throwaway PR when it changes, as #88 did.
-- Turn on "enforce for admins" once the release workflow (#87) no longer needs a bypass.
+- Turn on "enforce for admins": the release workflow needs no bypass, so nothing does.
+- Cut a release at the end of each phase, through `docs/runbooks/release.md`, with its UAT.
 
 ## Your notes
 
