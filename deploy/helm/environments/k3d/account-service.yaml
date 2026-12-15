@@ -1,0 +1,4 @@
+# localhost:8081: the regression suite funds wallets through the internal ledger API, as it does
+# against the jars. Local only: on k3s nothing outside the cluster reaches account-service.
+service:
+  nodePort: 30081

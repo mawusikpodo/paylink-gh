@@ -10,6 +10,9 @@
 # onboarding-service and both simulators from their jars, and stops those when done: their ports
 # must be free. Results go to regression/results/<run>/ (JUnit XML and the console report).
 # KEEP_RUNNING=1 keeps the stack up after the suite, for a walk-through by hand (UAT), until Ctrl-C.
+#
+# STACK=k3d runs the same journeys against the local cluster (deploy/scripts/k3d-up.sh) instead of
+# the jars, on the same localhost ports. auth-service restarts once, to create this run's ADMIN.
 set -euo pipefail
 
 NEWMAN_IMAGE=${NEWMAN_IMAGE:-postman/newman:6.1.3-alpine}
@@ -23,10 +26,48 @@ mkdir -p "$work/logs" "$results"
 chmod 700 "$work"
 java=${JAVA_HOME:+$JAVA_HOME/bin/}java
 compose=(docker compose -f "$root/deploy/docker-compose.yml")
+STACK=${STACK:-jars}
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
+# --- The cluster (STACK=k3d) -----------------------------------------------------------------
+if [[ $STACK == k3d ]]; then
+  eval "$("$root/deploy/scripts/k8s-tools.sh" env)"
+  export KUBECONFIG=${KUBECONFIG_K3D:-$HOME/.kube/paylink-k3d}
+  kubectl -n paylink get deploy api-gateway > /dev/null 2>&1 \
+    || { echo "No local cluster: run deploy/scripts/k3d-up.sh" >&2; exit 1; }
+  if (exec 3<>"/dev/tcp/127.0.0.1/$OTP_READER_PORT") 2>/dev/null; then
+    echo "Port $OTP_READER_PORT is in use: stop what runs there first" >&2; exit 1
+  fi
+  set -a; source "$root/deploy/.env"; set +a
+  pids=()
+  stop() {
+    for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+    wait 2>/dev/null || true
+  }
+  trap stop EXIT
+  admin_username="regression-$run@paylink.test"
+  admin_password=$(openssl rand -hex 16)
+  log "Run $run: k3d, auth-service restarting with this run's ADMIN"
+  # From stdin, so the password never sits on a command line.
+  printf 'username=%s\npassword=%s\n' "$admin_username" "$admin_password" \
+    | kubectl -n paylink create secret generic paylink-auth-admin --from-env-file=/dev/stdin \
+        --dry-run=client -o yaml | kubectl apply -f - > /dev/null
+  kubectl -n paylink rollout restart deploy/auth-service > /dev/null
+  kubectl -n paylink rollout status deploy/auth-service --timeout=5m > /dev/null
+  # The one-time codes: onboarding-service's log, from now on, into the file otp-reader.py reads.
+  kubectl -n paylink logs -f deploy/onboarding-service --since=1s > "$work/logs/onboarding-service.log" 2>&1 &
+  pids+=($!)
+  python3 "$root/regression/otp-reader.py" "$work/logs/onboarding-service.log" "$OTP_READER_PORT" &
+  pids+=($!)
+  for url in http://localhost:8080 http://localhost:9000/oauth2/jwks http://localhost:8081; do
+    for _ in $(seq 1 60); do curl -s -o /dev/null "$url" && break; sleep 1; done
+  done
+  log "Stack up (k3d)"
+fi
+
 # --- Preconditions ---------------------------------------------------------------------------
+if [[ $STACK == jars ]]; then
 "$java" -version 2>&1 | grep -q 'version "21' || { echo "Java 21 needed (set JAVA_HOME)" >&2; exit 1; }
 [[ -f "$root/deploy/.env" && -f "$root/deploy/secrets/auth-signing-key.pem" ]] \
   || { echo "No local secrets: run deploy/scripts/dev-secrets.sh" >&2; exit 1; }
@@ -97,11 +138,12 @@ healthy http://localhost:8186/admin/health ghipss-simulator
 python3 "$root/regression/otp-reader.py" "$work/logs/onboarding-service.log" "$OTP_READER_PORT" &
 pids+=($!)
 log "Stack up"
+fi
 
 # --- The suite -------------------------------------------------------------------------------
 # Secrets go in a file only this user can read, not on a command line.
 (umask 077 && cat > "$work/environment.json") <<EOF
-{"name": "local stack, run $run", "values": [
+{"name": "local stack ($STACK), run $run", "values": [
   {"key": "gateway", "value": "http://localhost:8080"},
   {"key": "auth", "value": "http://localhost:9000"},
   {"key": "accountService", "value": "http://localhost:8081"},
@@ -124,6 +166,12 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$root/regression:/etc/
   --reporters cli,junit --reporter-junit-export "results/$run/junit.xml" \
   --color off --no-insecure-file-read \
   | tee "$results/newman.txt" || status=$?
+if [[ $STACK == k3d ]]; then
+  for d in auth-service account-service transfer-service onboarding-service notification-service \
+           api-gateway momo-simulator ghipss-simulator; do
+    kubectl -n paylink logs "deploy/$d" --since=10m > "$work/logs/$d.log" 2>&1 || true
+  done
+fi
 cp "$work/logs/"*.log "$results/" 2>/dev/null || true
 if (( status == 0 )); then log "Passed. Results in regression/results/$run"; else log "FAILED. Results in regression/results/$run"; fi
 # UAT (docs/uat/): leave the stack up to walk the journeys by hand in Postman.

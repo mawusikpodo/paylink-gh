@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "paylink.name" . }}
+  labels:
+    {{- include "paylink.labels" . | nindent 4 }}
+data:
+  # The kubelet's probes and Services reach the app from outside the pod.
+  SERVER_PORT: {{ .Values.ports.http | quote }}
+  {{- with .Values.ports.management }}
+  MANAGEMENT_PORT: {{ . | quote }}
+  MANAGEMENT_ADDRESS: "0.0.0.0"
+  {{- end }}
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  {{- range $k, $v := mergeOverwrite (deepCopy .Values.commonEnv) .Values.env }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}

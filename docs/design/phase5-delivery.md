@@ -58,7 +58,7 @@ traffic.
 | --- | --- | --- | --- | --- |
 | Local jars | Laptop, `regression/run.sh`, `load/run.sh` | none, jars | `deploy/.env` | Debugging, k6 |
 | Local compose | Laptop, `docker compose --profile apps` (#122) | GHCR or built locally | `deploy/.env` | Running the whole system without a JDK |
-| `kind` | Laptop | Built locally, loaded into kind | Plain Secrets from `deploy/.env` | Trying charts before a PR (#125) |
+| k3d (k3s in Docker) | Laptop, `deploy/scripts/k3d-up.sh` | Built locally, imported | Plain Secrets from `deploy/.env` | Trying charts before a PR; regression and rollout tests (#125) |
 | k3s | Oracle Always Free Arm VM, 2 OCPU, 12 GB (#124) | GHCR, by Argo CD | Sealed Secrets in Git (#128) | The deployed environment, the gate |
 | OpenShift | Red Hat Developer Sandbox (#134) | GHCR | Sealed values applied by hand (the sandbox allows no cluster-wide controllers) | Showing the images run under OpenShift's rules |
 
@@ -199,6 +199,59 @@ the bytes CI tested on `main`.
   RuntimeDefault`.
 - `deploy/helm/paylink-data`: three StatefulSets, their Services, the init script that creates the
   six databases (the same `init-databases.sql` as compose), and the backup CronJob.
+
+### Decided while building (#125)
+
+- **k3d, not kind, locally.** k3d runs k3s itself in Docker, so the laptop gets the node's
+  Kubernetes version, Traefik, local-path volumes and kube-router's NetworkPolicies.
+  `deploy/scripts/k3d-up.sh` builds it all in about 4 minutes. It runs at a smaller size
+  (`environments/k3d/`, about 5 GB in all) to fit beside a desktop.
+- **Files:**
+  - `deploy/helm/paylink-app` is the one chart for the apps;
+  - `deploy/helm/values/<app>.yaml` holds what an app is;
+  - `deploy/helm/environments/<env>/` holds where it runs: `common.yaml` for every app, `<app>.yaml`
+    for one;
+  - installs combine the three, in that order.
+- **Secrets are referenced, never templated.** Each app names only the keys it needs, as
+  `secretEnv: {VAR: {secret, key}}`. The Secrets come from `deploy/.env` locally (`k3d-up.sh`), and
+  from Sealed Secrets on k3s (#128), under the same names.
+- **The issuer is the URL the client sees.** Services set `jwk-set-uri` beside `issuer-uri`, so they
+  fetch keys in-cluster and only compare the issuer's name.
+  - Locally the issuer is `http://localhost:9000` (a NodePort), so the regression suite and the
+    load tests' locally signed tokens work unchanged.
+  - On k3s it becomes the public name in #127.
+- **`enableServiceLinks: false`** on every pod. Otherwise the Service `kafka` puts
+  `KAFKA_PORT=tcp://10.43…` into every pod's environment, which is exactly the variable Spring reads
+  for the port. The same goes for `REDIS_PORT` and `POSTGRES_PORT`.
+- **NetworkPolicies deny by default, and they work.** The namespace has a deny-all policy, and each
+  chart allows its own callers. Probes from pods labelled as one app or another:
+  - api-gateway to account-service is open;
+  - momo-simulator to account-service is blocked;
+  - api-gateway to Postgres is blocked;
+  - an unlabelled pod to transfer-service is blocked.
+
+  kube-router sees a NodePort connection's original source, which locally is k3d's load balancer on
+  a Docker network. So `k3d-up.sh` allows that network into the three apps with a node port, and
+  nowhere else. The kubelet's probes come from `10.42.0.1`.
+- **The restricted Pod Security Standard is enforced** on the namespace. Every pod passes it:
+  non-root, all capabilities dropped, RuntimeDefault seccomp. Every pod also has a read-only root
+  filesystem except Kafka: the official image writes its configuration into `/opt/kafka/config` at
+  start. The restricted standard does not require a read-only root, so Kafka still passes.
+- **The data stores are in this story, without backups.** The full stack needs them; #126 adds
+  backups and the restore drill.
+  - `paylink-data/files/init-databases.sql` is a copy of compose's, because a chart can't read
+    outside its folder. CI fails if they differ.
+- **No dropped requests during a deploy, measured** (`load/rollout.sh`, `docs/metrics.md`).
+  - Rolling api-gateway, account-service and transfer-service under steady traffic dropped none of
+    10,570 requests.
+  - Without the 10 s `preStop` pause it dropped 40 of 7,798. The gateway's old pod closed
+    connections the Service still sent it (23 `EOF`), and the gateway kept routing to
+    account-service's old pod (17 `503`).
+  - `maxUnavailable: 0` and readiness probes alone are not enough: endpoints take a moment to
+    update, and the pause covers that moment.
+- **What only the node can show:** ADR 006's full-size limits, the HPA, Traefik routes (#127) and
+  GHCR images. `helm-check.sh` renders the k3s environment in CI, but installing it waits for
+  the Oracle node (#124).
 
 ## Order of work
 

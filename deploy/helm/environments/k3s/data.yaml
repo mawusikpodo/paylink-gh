@@ -1,0 +1,3 @@
+# The k3s node: ADR 006's budget, the chart's defaults.
+networkPolicy:
+  allowCidrs: [10.42.0.1/32]

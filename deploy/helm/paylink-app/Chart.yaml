@@ -1,0 +1,7 @@
+apiVersion: v2
+name: paylink-app
+description: One PayLink application (a service or a simulator); installed once per app (ADR 006)
+type: application
+version: 0.1.0
+# The image tag is per install (values); appVersion is only a label here.
+appVersion: "0.1.0"

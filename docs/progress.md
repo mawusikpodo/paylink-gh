@@ -409,6 +409,17 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-15: #125, Helm charts.
+  - The charts: `deploy/helm/paylink-app` (one chart per app), `paylink-data` (Postgres, Redis and
+    Kafka; backups are #126), values per app, and overlays for k3d and k3s.
+  - The local cluster: `deploy/scripts/k3d-up.sh` builds it in 238 s; `docs/runbooks/local-cluster.md`.
+  - The regression suite passes against it (`STACK=k3d regression/run.sh`).
+  - Rolling deploys under load dropped 0 of 10,570 requests, against 40 of 7,798 without the
+    `preStop` pause (`load/rollout.sh`).
+  - The namespace enforces the restricted Pod Security Standard, and its NetworkPolicies are tested.
+  - CI's new `Helm charts` job lints, renders and validates both environments.
+  - kind was replaced by k3d at the user's request, since it is the node's own k3s.
+  - Installing on the k3s node waits for #124.
 - 2026-12-15: #123 closed out. PR #139 merged.
   - `main` now requires 10 checks: `Image scan`, `Image smoke (amd64)` and `Image smoke (arm64)`
     added.

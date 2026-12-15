@@ -179,3 +179,27 @@ out-of-memory error. In each run the simulators peaked at 66 to 78% of 384 MiB a
 - **CV line:** "Added container image scanning and multi-arch smoke tests to CI without lengthening
   it (9.4 min); the first scan caught a HIGH glibc CVE in the vendor's JRE base image, fixed the
   same day by patching the image rather than accepting the risk."
+
+## Phase 5: deploys without dropped requests (#125)
+
+`load/rollout.sh` on the local k3d cluster: 40 customers through the gateway (a balance read each
+second, a wallet transfer every 8th), no retries. api-gateway, account-service and transfer-service
+were rolled one after another during the run. Results are in `load/results/ro*`.
+
+| Run | Chart setting | Requests | Dropped | p95 | Max |
+| --- | --- | --- | --- | --- | --- |
+| ro1215174713 | as shipped: `maxUnavailable: 0`, readiness, 10 s `preStop` pause | 10,570 | **0** | 86 ms | 995 ms |
+| ro1215175159 | control: the same without the `preStop` pause | 7,798 | **40** (0.5%) | 69 ms | 2,582 ms |
+| ro1215175557 | as shipped, again | 10,440 | **0** | 76 ms | 2,887 ms |
+
+- The control's drops: 23 closed connections (`EOF`) as api-gateway's old pod stopped while the
+  Service still sent it traffic, and 17 `503`s while the gateway still routed to account-service's
+  old pod. Rolling transfer-service dropped nothing even without the pause.
+- Each rollout took 11 to 15 s on the laptop. The max latency is a request waiting for a new pod's
+  first connections.
+- The whole stack on k3d: up in 238 s from nothing. At idle it uses 2.5 GB in pods and 3.7 GB for
+  the node. The regression suite passes against it: 83 requests, 73 assertions, 27 s including
+  auth-service's restart.
+- CV line: "Packaged eight Spring Boot services as Helm charts with zero-downtime rolling deploys:
+  0 of 10,570 requests dropped across three deploys under load, against 40 dropped without the
+  pre-stop drain."

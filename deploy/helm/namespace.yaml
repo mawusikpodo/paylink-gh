@@ -1,0 +1,19 @@
+# PayLink's namespace (ADR 006, point 14): the restricted Pod Security Standard, enforced, and no
+# connection to any pod unless a NetworkPolicy allows it. Each chart allows its own callers.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paylink
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: paylink
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]

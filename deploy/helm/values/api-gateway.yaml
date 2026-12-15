@@ -1,0 +1,15 @@
+# api-gateway: the one public API (routes, JWT checks, rate limits).
+name: api-gateway
+ports:
+  http: 8080
+  management: 8180
+env:
+  REDIS_URL: redis://redis:6379
+  PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
+  ACCOUNT_SERVICE_URL: http://account-service:8081
+  TRANSFER_SERVICE_URL: http://transfer-service:8082
+  ONBOARDING_SERVICE_URL: http://onboarding-service:8083
+hpa:
+  enabled: true
+networkPolicy:
+  allowIngressController: true

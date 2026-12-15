@@ -1,0 +1,95 @@
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/2eacbbc8-e87d-4544-8635-3b8080ce94b9/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.411Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/9e4cb2a6-f5ef-4db0-96c4-51d33387d562/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.415Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/6c2c52cb-b87a-4b38-90f4-d2038dab593e/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.536Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/810fd154-cac6-46e8-946e-e05625142d0d/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.593Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/8f4368a5-29bb-42fa-943d-8946e4fcbe64/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.596Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/d3f8dcbe-2889-440f-b332-72b37dfefae8/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.600Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/d62d0d50-b3d5-407f-bb86-b2b3e1232824/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.730Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/1d4b41b5-e987-4e05-89a8-246350f5ca81/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.748Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/3bb9c65c-9cb2-4de1-9c9f-7e85fa07e36b/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.842Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:48Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/a3c26776-cba6-45dc-b604-265de3270935/balance\": EOF"
+time="2026-12-15T17:52:48Z" level=warning msg="2026-12-15T17:52:48.902Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:50Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/47fe4a94-9734-4631-a1be-9fc3cbab4a81/balance\": EOF"
+time="2026-12-15T17:52:50Z" level=warning msg="2026-12-15T17:52:50.948Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/e756625e-df4e-436c-ad40-ce99f8dd2f28/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.095Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/a72f81e7-b3ff-412d-a626-d3265c62b2a1/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.101Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/abeb5657-b2c4-4a42-9273-3b3c6d683053/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.203Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/96be6c19-63cb-4510-819d-a6594557587e/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.205Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/cedc07eb-8dfc-4811-8cb8-d937b28d84b3/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.235Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/b886debb-826c-4ee9-a1b8-af9af889be44/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.276Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/70710671-da0b-4b7e-872f-79dfeac05321/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/e93c1980-eae2-44ef-b83b-a95ad87e5b88/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.287Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.287Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/8fdf7e08-f442-4c5d-a082-a9fd4116ef4b/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.289Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/5b8c6e46-7b32-48b7-baba-8fcf3c709ab6/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.345Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/46fcd936-5bd4-435f-9c79-a2fabd7b1f8e/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.376Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:52:51Z" level=warning msg="Request Failed" error="Get \"http://localhost:8080/api/v1/accounts/2eacbbc8-e87d-4544-8635-3b8080ce94b9/balance\": EOF"
+time="2026-12-15T17:52:51Z" level=warning msg="2026-12-15T17:52:51.413Z dropped balance: 0 EOF" source=console
+time="2026-12-15T17:53:24Z" level=warning msg="2026-12-15T17:53:24.031Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.019Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.026Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.029Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.031Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.073Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.190Z dropped balance: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.296Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.296Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.297Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.297Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.297Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.474Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.499Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.505Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.520Z dropped transfer: 503 " source=console
+time="2026-12-15T17:53:26Z" level=warning msg="2026-12-15T17:53:26.520Z dropped transfer: 503 " source=console
+
+
+  █ THRESHOLDS 
+
+    dropped
+    ✗ 'count==0' count=40
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    dropped........................: 40     0.221144/s
+
+    HTTP
+    http_req_duration..............: avg=38.06ms p(50)=9.12ms p(95)=69.43ms p(99)=469.74ms max=2.58s
+      { expected_response:true }...: avg=30.69ms p(50)=9.1ms  p(95)=66.6ms  p(99)=458.84ms max=2.58s
+    http_req_failed................: 0.51%  40 out of 7798
+    http_reqs......................: 7798   43.112047/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.04s   p(50)=1s     p(95)=1.08s   p(99)=1.58s    max=4.04s
+    iterations.....................: 6918   38.246876/s
+    vus............................: 40     min=40         max=40
+    vus_max........................: 40     min=40         max=40
+
+    NETWORK
+    data_received..................: 4.7 MB 26 kB/s
+    data_sent......................: 7.5 MB 41 kB/s
+
+
+
+time="2026-12-15T17:55:09Z" level=error msg="thresholds on metrics 'dropped' have been crossed"

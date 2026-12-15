@@ -40,6 +40,10 @@ deploy/scripts/dev-secrets.sh          # once: secrets and the signing key
 regression/run.sh                      # under a minute: 35 s to start, 15 s of journeys
 ```
 
+Against the local cluster instead of the jars (#125, `docs/runbooks/local-cluster.md`):
+`STACK=k3d regression/run.sh`. auth-service restarts once to create the run's ADMIN, and the
+one-time codes come from onboarding-service's pod log. The journeys and the report are the same.
+
 It needs Java 21, Docker, curl, python3 and openssl. It starts Postgres, Redis and Kafka with
 docker compose if they are not up. Then it starts the gateway, auth-service, account-service,
 transfer-service, onboarding-service and both simulators from their jars, and stops them at the end.

@@ -1,0 +1,20 @@
+# notification-service: reads transfer events from Kafka, sends SMS (simulated).
+name: notification-service
+ports:
+  http: 8084
+  management: 8184
+probes:
+  path: /admin/health
+env:
+  DB_HOST: postgres
+  DB_NAME: notification_db
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  PAYLINK_AUTH_URL: http://auth-service:9000
+  ACCOUNT_SERVICE_URL: http://account-service:8081
+secretEnv:
+  DB_USER: {secret: paylink-db, key: username}
+  DB_PASSWORD: {secret: paylink-db, key: password}
+  NOTIFICATION_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: notification-service}
+networkPolicy:
+  # Nothing calls it; it only consumes events.
+  allowFrom: []
