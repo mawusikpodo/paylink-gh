@@ -275,6 +275,22 @@ count of duplicate debits (ledger postings that are not explained by a single tr
   flagged transfers (#58): 50 flagged or still-processing transfers at the head of the queue would have
   stopped it for good. Each round now pages through every SENT bank transfer, oldest first, 100 at a
   time and at most 2,000, skipping flagged ones (`BankStatusJobIT`).
+
+### Decided while building (#73)
+
+- **The dispatch job had the same backlog.** It sent DEBITED transfers one at a time, the 50 oldest a
+  round, about 100 a minute against a slow, faulty rail, so the #59 runs left about 2,450 waiting 15
+  minutes after the load. Each round now pages through every due DEBITED transfer of a rail, oldest
+  first, by `(updated_at, id)`, 100 at a time and at most 2,000 (`dispatch-batch-size`,
+  `dispatch-max-per-round`), like the status job.
+- **In parallel, at most half the rail's bulkhead.** Sends run on virtual threads, gated by a
+  semaphore of half the rail's `max-concurrent-calls` (MoMo 10, GhIPSS 5). The bulkhead is shared with
+  customers' own sends; a job that filled it would make their calls wait 500 ms and then park their
+  transfers too. The bulkhead stays the hard limit either way.
+- **It stops when the breaker opens.** Before each send the job checks the rail's breaker; once it is
+  open, the rest of the round is left DEBITED for a later round instead of being refused one by one.
+- **No transaction is held across a rail call**, so parallel sends take a pool connection only for
+  their short status updates (`RailDispatchJobIT`).
 - **The run keeps the machine awake** (`systemd-inhibit`) and discards itself if the clock jumps: the
   first attempt slept 8 hours mid-settlement and measured half-settled transfers.
 

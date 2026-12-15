@@ -109,6 +109,10 @@ paylink:
   resilience:
     dispatch-interval: 5s
     dispatch-after: 10s
+    # #73: each round pages through every due DEBITED transfer, oldest first, up to the cap, and sends
+    # them in parallel: at most half the rail's bulkhead at once, leaving the rest to customers' sends.
+    dispatch-batch-size: 100
+    dispatch-max-per-round: 2000
     rails:
       momo:
         time-limit: 3s

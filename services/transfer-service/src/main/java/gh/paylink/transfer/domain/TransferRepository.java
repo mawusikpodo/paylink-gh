@@ -20,12 +20,4 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
             ORDER BY updated_at LIMIT :limit""", nativeQuery = true)
     List<UUID> findStuck(@Param("status") String status, @Param("before") java.time.Instant before,
                          @Param("limit") int limit);
-
-    /** Rail transfers of one type left DEBITED since before {@code before}: the rail was not reached (#55). */
-    @Query(value = """
-            SELECT id FROM transfer
-            WHERE type = :type AND status = 'DEBITED' AND updated_at < :before
-            ORDER BY updated_at LIMIT :limit""", nativeQuery = true)
-    List<UUID> findDebited(@Param("type") String type, @Param("before") java.time.Instant before,
-                           @Param("limit") int limit);
 }

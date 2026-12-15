@@ -32,7 +32,7 @@ class RailGuardTest {
     }
 
     private RailGuards guards(boolean protections) {
-        return new RailGuards(new ResilienceProperties(Duration.ofSeconds(5), Duration.ofSeconds(10), Map.of("test", RAIL)),
+        return new RailGuards(new ResilienceProperties(Duration.ofSeconds(5), Duration.ofSeconds(10), 100, 2000, Map.of("test", RAIL)),
                 new ProtectionsProperties(protections), meters);
     }
 

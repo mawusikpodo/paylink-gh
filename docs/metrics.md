@@ -75,6 +75,25 @@ What it shows:
   about 100 a minute against a slow, faulty rail. The off run's 3,071 all settled in the 5 minutes
   before the on run, with faults off. The GhIPSS status job had the same problem and is fixed in #59 (it checked
   50 transfers every 15 s); sending DEBITED transfers in parallel is left for later.
+
+#### After #73: the dispatch job in parallel
+
+The same load with protections on (`load/run.sh on`, seed 59, same faults), after the dispatch job
+started paging through every waiting transfer and sending them in parallel. Run `p3on12150104`, with
+the change built from its branch.
+
+| | Before #73 (`p3on12140854`) | After #73 (`p3on12150104`) |
+| --- | --- | --- |
+| Transfers intended | 24,363 | 24,526 |
+| Duplicate debits | 0 | 0 |
+| FAILED or REVERSED | 0 | 0 |
+| Still in flight 15 min after the load | 2,463 (10.1%) | 0 |
+| Time for every transfer to settle after the load | over 15 min | 6 min 19 s |
+
+- **The backlog is gone.** Every one of the 24,526 transfers was COMPLETED 6 min 19 s after the load
+  ended, with the rails still failing 15% of calls; none was flagged.
+- **CV line:** "Made the rail retry job page and send in parallel within the rail's bulkhead: transfers
+  still waiting 15 minutes after a 24k-transfer load under rail faults went from 2,463 to 0."
 - **CV line:** "Under 15% rail failures and client retries, idempotency keys cut duplicate debits from
   618 (GHS 15.7k) to 0 across 24k transfers; no transfer failed or was lost."
 

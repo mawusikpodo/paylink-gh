@@ -68,6 +68,7 @@ account-service 94%, onboarding-service 92%, transfer-service 88%, common 81%, s
 
 - `RailDispatchJob` sends DEBITED transfers one at a time, about 100 a minute against a faulty rail;
   about 10% of the load was still in flight 15 minutes after each run. None was lost: #73.
+  (Done 2026-12-15: in parallel, every transfer settled 6 min 19 s after the load; `docs/metrics.md`.)
 - No admin endpoint for flagged transfers; the runbook says how to settle one until Phase 8.
 - End-of-day settlement of the clearing accounts with the rails.
 - MoMo top-ups (collections into a wallet), though the simulator supports them.
