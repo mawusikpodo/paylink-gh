@@ -1,0 +1,29 @@
+# k3s server configuration for PayLink's single node (ADR 006, #124). bootstrap-node.sh installs it
+# as /etc/rancher/k3s/config.yaml before installing k3s; k3s reads it at every start.
+#
+# Kept from k3s's defaults: Traefik (ingress, ADR 006 point 8), ServiceLB (exposes Traefik on the
+# node's 80 and 443), CoreDNS, metrics-server (kubectl top, and the HPA) and local-path volumes.
+
+node-name: paylink-k3s
+
+# The kubeconfig k3s writes is root's only; the laptop gets a copy over SSH (k3s-kubeconfig.sh).
+write-kubeconfig-mode: "0600"
+
+# The API server is never public: the firewall opens only 22, 80 and 443. kubectl reaches it through
+# an SSH tunnel to 127.0.0.1:6443, which k3s's certificate already covers.
+tls-san:
+  - 127.0.0.1
+
+# Secrets are encrypted at rest in k3s's datastore (AES-CBC, key generated on first start).
+secrets-encryption: true
+
+# CIS-style: refuse to start if the kernel settings the kubelet relies on are not as it expects;
+# bootstrap-node.sh sets them in /etc/sysctl.d/90-kubelet.conf.
+protect-kernel-defaults: true
+
+kubelet-arg:
+  # Keep memory back for the OS, sshd and k3s itself, so pods are evicted before the node thrashes
+  # (ADR 006's budget leaves 3.3 GB of 12 GB unallocated).
+  - "system-reserved=cpu=100m,memory=512Mi"
+  - "kube-reserved=cpu=100m,memory=512Mi"
+  - "eviction-hard=memory.available<300Mi,nodefs.available<10%"

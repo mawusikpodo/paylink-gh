@@ -409,6 +409,14 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-15: #124 started: the node build, tested, before the Oracle account exists.
+  - `deploy/cluster/bootstrap-node.sh` hardens Ubuntu 24.04 and installs k3s v1.37.3+k3s1 with
+    `k3s-config.yaml`.
+  - `deploy/scripts/k3s-kubeconfig.sh` gives kubectl through an SSH tunnel, so 6443 is never open.
+  - `docs/deploy.md` section 1 covers Oracle signup to `kubectl top node`.
+  - Tested on a local KVM VM: guard, two runs, tunnel, closed API port, no passwords, pod
+    networking, encrypted secrets, reboot (deploy.md 1.6).
+  - Left for you: the Oracle account, VCN and VM (deploy.md 1.1 and 1.2), then 1.3 and 1.4.
 - 2026-12-15: #123 closed out. PR #139 merged.
   - `main` now requires 10 checks: `Image scan`, `Image smoke (amd64)` and `Image smoke (arm64)`
     added.
