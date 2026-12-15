@@ -6,6 +6,8 @@ name: Release
 # The notes come from docs/releases/<tag>.md, plus the release's escaped defects. How to cut one:
 # docs/runbooks/release.md. Run by hand, it is a dry run: everything but publishing, the evidence
 # and notes uploaded as the release-preview artifact instead.
+# #123: the images are not rebuilt. CI published them for the tagged commit when it reached main;
+# the release checks they are there and adds the version as a tag, so what ships is what CI tested.
 on:
   push:
     tags: ["v*"]
@@ -120,9 +122,48 @@ jobs:
     name: Regression
     uses: ./.github/workflows/regression.yml
 
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write   # add the version tag
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: CI published every image for this commit
+        run: |
+          for app in api-gateway auth-service account-service transfer-service onboarding-service \
+                     notification-service momo-simulator ghipss-simulator; do
+            if ! docker buildx imagetools inspect "ghcr.io/$OWNER/paylink-$app:$GITHUB_SHA" > /dev/null; then
+              msg="No ghcr.io/$OWNER/paylink-$app:$GITHUB_SHA. CI publishes images when a commit reaches main: wait for it, or tag a commit it published."
+              # A dry run may preview a branch CI never published: say so, don't stop the preview.
+              if [[ $GITHUB_EVENT_NAME == push ]]; then echo "::error::$msg"; exit 1; fi
+              echo "::warning::$msg"
+            fi
+          done
+
+      - name: Tag them with the version
+        if: github.event_name == 'push'
+        run: |
+          for app in api-gateway auth-service account-service transfer-service onboarding-service \
+                     notification-service momo-simulator ghipss-simulator; do
+            docker buildx imagetools create -t "ghcr.io/$OWNER/paylink-$app:$TAG" "ghcr.io/$OWNER/paylink-$app:$GITHUB_SHA"
+          done
+
   release:
     name: Publish the release
-    needs: [tests, scans, regression]
+    needs: [tests, scans, regression, images]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -180,6 +221,9 @@ jobs:
             echo "| \`$TAG-regression-report.zip\` | The Newman regression suite's report and the services' logs |"
             echo "| \`$TAG-k6-$K6_RUN.zip\` | The latest load run's k6 summary and ledger measurement (\`load/results/$K6_RUN\`) |"
             echo "| \`SHA256SUMS\` | SHA-256 of each file |"
+            echo
+            echo "Images, for linux/amd64 and linux/arm64, with an SBOM and build provenance:"
+            echo "\`ghcr.io/$GITHUB_REPOSITORY_OWNER/paylink-<app>:$TAG\`, the same images as \`:$GITHUB_SHA\`."
             echo
             echo "Built and tested by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } > notes.md

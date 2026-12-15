@@ -287,3 +287,158 @@ jobs:
           name: secret-scan
           path: target/security/gitleaks.json
           if-no-files-found: ignore
+
+  # ADR 006, #123: the eight images, built from freshly packaged jars and scanned with the jars'
+  # rule (HIGH or CRITICAL with a fix fails, .trivyignore.yaml honoured). This adds the JRE base's
+  # OS packages to what the dependency scan covers. Scanned for amd64; the arm64 images share the
+  # same Ubuntu release and package versions.
+  image-scan:
+    name: Image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Today's date, for the vulnerability database cache
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/paylink-tools
+          key: paylink-tools-${{ hashFiles('deploy/scripts/security-scan.sh') }}-${{ steps.date.outputs.today }}
+          restore-keys: |
+            paylink-tools-${{ hashFiles('deploy/scripts/security-scan.sh') }}-
+
+      - name: Build the jars (no tests; the test jobs run them)
+        run: ./mvnw -B -ntp clean package -DskipTests
+
+      - name: Build the images
+        run: deploy/scripts/build-images.sh
+
+      - name: Scan the images
+        run: deploy/scripts/security-scan.sh images
+
+      - name: Upload the scan reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-scan
+          path: target/security/
+          if-no-files-found: ignore
+
+  # #123: every image starts, beside Postgres, Redis and Kafka, with ADR 006's memory limits, and
+  # reports ready and live. On arm64 too, the k3s node's platform, which no other job runs.
+  image-smoke:
+    name: Image smoke (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Build the jars (no tests; the test jobs run them)
+        run: ./mvnw -B -ntp clean package -DskipTests
+
+      - name: Build the images for this runner's platform
+        run: deploy/scripts/build-images.sh
+
+      - name: Throwaway secrets for this run
+        run: deploy/scripts/dev-secrets.sh
+
+      - name: Start every image and check its probes
+        run: deploy/scripts/smoke-images.sh
+
+  # ADR 006, #123: on main, once every check has passed, the images go to GHCR for both platforms,
+  # tagged with the commit, with an SBOM and build provenance. A release re-tags these images with
+  # its version (release.yml), so what ships is what was tested here.
+  publish-images:
+    name: Publish images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, unit-tests, integration-tests, coverage, dependency-scan, secret-scan, image-scan, image-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+
+      - name: Build the jars
+        run: ./mvnw -B -ntp clean package -DskipTests
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push amd64 and arm64
+        env:
+          IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          IMAGE_TAG: ${{ github.sha }}
+          PLATFORMS: linux/amd64,linux/arm64
+          PUSH: "1"
+          REVISION: ${{ github.sha }}
+        run: deploy/scripts/build-images.sh
+
+      - name: Record what was published
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          for app in api-gateway auth-service account-service transfer-service onboarding-service \
+                     notification-service momo-simulator ghipss-simulator; do
+            ref=ghcr.io/$OWNER/paylink-$app:$GITHUB_SHA
+            echo "- \`$ref\` \`$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')\`"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
