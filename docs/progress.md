@@ -398,6 +398,16 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
     tuned to fit.
   - auth-service now says when its signing key exists but can't be read.
   - Stacked on PR #137.
+- 2026-12-15: #123, images in CI (PR #139). New jobs:
+  - `Image scan`: `security-scan.sh images`, with the same Trivy, rule and ignore file as the jars;
+  - `Image smoke (amd64)` and `Image smoke (arm64)`: `deploy/scripts/smoke-images.sh` on a native
+    arm64 runner too;
+  - `Publish images`: on `main` after every check, amd64 + arm64 to GHCR as `:<commit>`, with an
+    SBOM and provenance.
+
+  `release.yml` re-tags the tested images with the version instead of building. The first scan
+  failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
+  (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
 
 ## Next
 
@@ -421,6 +431,11 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
+- [ ] #123, after PR #139 merges:
+  - add `Image scan`, `Image smoke (amd64)` and `Image smoke (arm64)` to `main`'s required checks;
+  - demo a vulnerable base image on a throwaway PR;
+  - check the first publish to GHCR, and make the eight packages public so the cluster needs no
+    pull secret.
 
 ## Open decisions
 

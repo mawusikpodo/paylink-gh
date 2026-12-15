@@ -5,9 +5,10 @@
 #   ./mvnw clean package -DskipTests && npm ci --prefix docs/portal
 #   deploy/scripts/security-scan.sh deps      # the built Boot jars and the portal's npm tools
 #   deploy/scripts/security-scan.sh secrets   # every commit, with .gitleaks.toml
-#   deploy/scripts/security-scan.sh           # both
+#   deploy/scripts/security-scan.sh images    # the images build-images.sh made (#123), IMAGE_TAG (local)
+#   deploy/scripts/security-scan.sh           # deps and secrets
 #
-# Reports go to target/security/. `deps` fails on a HIGH or CRITICAL finding that has a fixed
+# Reports go to target/security/. `deps` and `images` fail on a HIGH or CRITICAL finding that has a fixed
 # version, unless .trivyignore.yaml accepts it and its expired_at date has not passed; every
 # finding, whatever its severity, is in the reports. `secrets` fails on any finding.
 set -euo pipefail
@@ -31,10 +32,27 @@ fetch() { # repo tag asset checksums-file binary
   echo "$dir/$bin"
 }
 
+trivy_arch() { case $(uname -m) in aarch64|arm64) echo ARM64 ;; *) echo 64bit ;; esac; }
+trivy_tool() {
+  fetch aquasecurity/trivy "v$TRIVY_VERSION" "trivy_${TRIVY_VERSION}_Linux-$(trivy_arch).tar.gz" \
+    "trivy_${TRIVY_VERSION}_checksums.txt" trivy
+}
+
+# Prints each report's findings by severity: summary <report prefix>.
+summary() {
+  python3 - "$out" "$1" <<'EOF'
+import collections, glob, json, sys
+for path in sorted(glob.glob(f"{sys.argv[1]}/{sys.argv[2]}-*.json")):
+    report = json.load(open(path))
+    found = collections.Counter(v["Severity"] for r in report.get("Results") or []
+                                for v in r.get("Vulnerabilities") or [])
+    print(f"{path.split(sys.argv[2] + '-')[1][:-5]:22} " + (", ".join(f"{n} {s}" for s, n in sorted(found.items())) or "none"))
+EOF
+}
+
 deps() {
   local trivy target name failed=0
-  trivy=$(fetch aquasecurity/trivy "v$TRIVY_VERSION" "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
-    "trivy_${TRIVY_VERSION}_checksums.txt" trivy)
+  trivy=$(trivy_tool)
   export TRIVY_CACHE_DIR=${TRIVY_CACHE_DIR:-$tools/trivy-cache}
   shopt -s nullglob
   local targets=(services/*/target/*-SNAPSHOT.jar simulators/*/target/*-SNAPSHOT.jar)
@@ -63,14 +81,35 @@ deps() {
       cat "$out/gate-$name.txt" >&2
     fi
   done
-  python3 - "$out" <<'EOF'
-import collections, glob, json, sys
-for path in sorted(glob.glob(f"{sys.argv[1]}/trivy-*.json")):
-    report = json.load(open(path))
-    found = collections.Counter(v["Severity"] for r in report.get("Results") or []
-                                for v in r.get("Vulnerabilities") or [])
-    print(f"{path.split('trivy-')[1][:-5]:22} " + (", ".join(f"{n} {s}" for s, n in sorted(found.items())) or "none"))
-EOF
+  summary trivy
+  return $failed
+}
+
+# The images (ADR 006, #123): the JRE base's OS packages and the app's jars, with the same rule as
+# deps. The app's own layers repeat deps' findings; the base is what this adds.
+images() {
+  local trivy app image failed=0 tag=${IMAGE_TAG:-local}
+  local apps=(api-gateway auth-service account-service transfer-service onboarding-service
+              notification-service momo-simulator ghipss-simulator)
+  trivy=$(trivy_tool)
+  export TRIVY_CACHE_DIR=${TRIVY_CACHE_DIR:-$tools/trivy-cache}
+  "$trivy" image --quiet --download-db-only
+  "$trivy" image --quiet --download-java-db-only
+  for app in "${apps[@]}"; do
+    image="${IMAGE_REGISTRY:+$IMAGE_REGISTRY/}paylink-$app:$tag"
+    docker image inspect "$image" > /dev/null 2>&1 \
+      || { echo "No image $image: run deploy/scripts/build-images.sh first" >&2; exit 2; }
+    "$trivy" image --quiet --skip-db-update --skip-java-db-update --scanners vuln --format json \
+      --output "$out/image-$app.json" "$image"
+    if ! "$trivy" image --quiet --skip-db-update --skip-java-db-update --scanners vuln \
+        --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml \
+        --exit-code 1 --format table --output "$out/image-gate-$app.txt" "$image"; then
+      failed=1
+      echo "::error::image $image has HIGH or CRITICAL findings with a fix; see $out/image-gate-$app.txt" >&2
+      cat "$out/image-gate-$app.txt" >&2
+    fi
+  done
+  summary image
   return $failed
 }
 
@@ -86,6 +125,7 @@ secrets() {
 case ${1:-all} in
   deps) deps ;;
   secrets) secrets ;;
+  images) images ;;
   all) status=0; deps || status=$?; secrets || status=$?; exit $status ;;
-  *) echo "usage: $0 [deps|secrets]" >&2; exit 2 ;;
+  *) echo "usage: $0 [deps|secrets|images]" >&2; exit 2 ;;
 esac
