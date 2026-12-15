@@ -25,10 +25,6 @@ RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination 
 # not wait for it. This RUN executes on the target platform, so an arm64 image built on amd64 needs
 # QEMU here, and only here. It is the only layer that changes when Ubuntu publishes a fix.
 FROM ${JRE_IMAGE} AS runtime
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
- && apt-get clean \
- && rm -rf /var/lib/apt/lists/*
 
 # Stage 3 only copies the app in. Layers go from least to most likely to change, so a code-only
 # change replaces the last, small layer.
