@@ -156,3 +156,19 @@ out-of-memory error. In each run the simulators peaked at 66 to 78% of 384 MiB a
 - **CV line:** "Sized JVM containers from Native Memory Tracking under load rather than defaults:
   found 270 MB of off-heap memory that would have had the kernel kill the transfer service at
   512 MB, and set limits that hold every service under 75% at peak across 24k transfers."
+
+## Phase 5: images in CI (#123)
+
+- **First image scan:** all eight images failed on one HIGH finding with a fix. It was
+  CVE-2026-136270 in glibc 2.39-0ubuntu8.12 from the JRE base (`eclipse-temurin:21-jre-noble`, built
+  2026-12-02); the jars were clean. Ubuntu's fix (8.13) was out, Adoptium's rebuild was not. Fixed
+  the same day by applying Ubuntu's updates in the image, which costs about 60 MB per image
+  (account-service 360 to 420 MB). Second scan: 0 HIGH or CRITICAL with a fix.
+- **CI time:** 9.4 minutes from push to the last check (PR #139), against 9 min 34 s in Phase 4.
+  The 15-minute budget holds. The image jobs run alongside the tests: Image scan 2 min 21 s, Image
+  smoke 3 min 13 s on amd64 and 2 min 17 s on arm64.
+- **arm64:** all eight images ready and live on a GitHub arm64 runner, the first run of them
+  anywhere.
+- **CV line:** "Added container image scanning and multi-arch smoke tests to CI without lengthening
+  it (9.4 min); the first scan caught a HIGH glibc CVE in the vendor's JRE base image, fixed the
+  same day by patching the image rather than accepting the risk."
