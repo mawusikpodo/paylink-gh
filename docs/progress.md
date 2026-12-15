@@ -368,6 +368,19 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   transfer-service coverage 94.75% / 81.82%. Merged as PR #116 with a test fix: `MomoTransferIT`
   now resets the MoMo breaker around each test (the faster job opened it within one round, and it
   stayed open into the next test; CI run 49437842496)
+- 2026-12-15: #120, ADR 006 (`docs/adr/006-containers-and-delivery.md`) and design note
+  `docs/design/phase5-delivery.md`. One Dockerfile packaging the tested jars on
+  `eclipse-temurin:21-jre-noble`, UID 10001 with group-0 files (OpenShift-ready), and multi-arch
+  images in GHCR gated by `trivy image`. One Helm chart per app and Argo CD with two sources: charts
+  from `main`, image tags committed by CI to a `deploy/k3s` branch. Rollback is a revert there,
+  and only apps whose digest changed are redeployed. Three facts changed the plan:
+  - Oracle's Always Free Arm allowance is now 2 OCPU and 12 GB, so k3s runs on a single node, with
+    a 12 GB budget in the ADR;
+  - Bitnami's free images no longer get fixes, so the data stores are plain StatefulSets on the
+    compose images;
+  - ingress-nginx is retired, so ingress uses k3s's Traefik.
+
+  #127 corrected to route to api-gateway, not Kong.
 
 ## Next
 
@@ -392,6 +405,7 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
+- [ ] Once ADR 006 is merged: change #124's acceptance criteria from two VMs to one (2 OCPU, 12 GB)
 
 ## Open decisions
 
