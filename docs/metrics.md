@@ -169,6 +169,13 @@ out-of-memory error. In each run the simulators peaked at 66 to 78% of 384 MiB a
   smoke 3 min 13 s on amd64 and 2 min 17 s on arm64.
 - **arm64:** all eight images ready and live on a GitHub arm64 runner, the first run of them
   anywhere.
+- **Gate demo:** throwaway PR [#140](https://github.com/mawusikpodo/paylink-gh/pull/140) removed the
+  image's update step, shipping the JRE base as built. The required `Image scan` check failed on the
+  glibc CVE in all eight images, the merge state was `BLOCKED`, and every other check passed. It was
+  closed unmerged on 2026-12-15.
+- **First publish:** `main` at `c207d7f` (CI run 49565103704) pushed all eight images to GHCR, each
+  for linux/amd64 and linux/arm64 with SBOM and provenance attestations. The packages are public
+  and pull anonymously, so the cluster needs no pull secret.
 - **CV line:** "Added container image scanning and multi-arch smoke tests to CI without lengthening
   it (9.4 min); the first scan caught a HIGH glibc CVE in the vendor's JRE base image, fixed the
   same day by patching the image rather than accepting the risk."
