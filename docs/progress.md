@@ -421,7 +421,6 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
-- [ ] Once ADR 006 is merged: change #124's acceptance criteria from two VMs to one (2 OCPU, 12 GB)
 
 ## Open decisions
 
