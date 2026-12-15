@@ -6,9 +6,9 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 5 (weeks 12 to 13): Docker and Kubernetes; gate: merge to `main` deploys automatically, one rollback practised. Not started: its
-stories are not on the board yet: the next session starts by creating them from the plan and the
-Phase 4 retro's actions. Phases 1 to 4 are complete; #73, the last Phase 3 story, merged in PR #116.
+Phase 5 (weeks 12 to 13): Docker and Kubernetes; gate: merge to `main` deploys automatically, one rollback practised. Stories #120 to #135
+(62 points) are on the board in Backlog, created 2026-12-15 from the plan and the Phase 4 retro's
+actions; #120 (ADR 006 and design note) goes first. Phases 1 to 4 are complete; #73, the last Phase 3 story, merged in PR #116.
 
 Phase 4 is closed: #76 to #88 merged (PRs #89, #92 to #95, #98, #99, #104 to #107, #112 to #114),
 retro in `docs/retros/phase4.md` (only your own notes are missing). First release
@@ -377,7 +377,6 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 5: create its stories on the board from the plan and the Phase 4 retro's actions
 - [ ] Turn on "enforce for admins" on `main` (Phase 4 retro)
 - [ ] Add your own notes to `docs/retros/phase4.md`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
