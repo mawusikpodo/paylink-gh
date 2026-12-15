@@ -30,9 +30,15 @@ public final class SigningKey {
     }
 
     public static RSAKey load(Path pem) {
-        if (!Files.isReadable(pem)) {
+        if (!Files.exists(pem)) {
             throw new IllegalStateException("Signing key " + pem.toAbsolutePath()
                     + " not found. Set PAYLINK_AUTH_SIGNING_KEY, or run deploy/scripts/dev-secrets.sh locally.");
+        }
+        if (!Files.isReadable(pem)) {
+            // The image runs as a non-root user (ADR 006): a key mounted for another user is the usual cause.
+            throw new IllegalStateException("Signing key " + pem.toAbsolutePath() + " exists but this process (user "
+                    + System.getProperty("user.name") + ") cannot read it. Make it readable by the container's"
+                    + " user or group 0, for example with a Kubernetes Secret's defaultMode and fsGroup.");
         }
         try {
             return fromPem(Files.readString(pem, StandardCharsets.US_ASCII));

@@ -53,3 +53,18 @@ earlier run left unsettled are settled first, with faults off, so no run inherit
 
 Customer tokens are signed with the local development key in `deploy/secrets/`, as auth-service
 would sign them after a login. That only works against a local stack with that key.
+
+### From the images (#121)
+
+```bash
+deploy/scripts/build-images.sh                 # after ./mvnw install -DskipTests
+STACK=images load/run.sh on
+```
+
+The same five services start from their images instead of their jars, with ADR 006's memory limits
+(512 MiB, 768 MiB for transfer-service, 384 MiB for the simulators). Each gets `IMAGE_CPUS` CPUs,
+2 by default like the k3s node. Their memory is sampled every 10 seconds into `memory.txt`, and the
+peaks are added to `measure.txt`. `IMAGE_JAVA_OPTS` adds JVM flags, for example
+`-XX:NativeMemoryTracking=summary -XX:+UnlockDiagnosticVMOptions -XX:+PrintNMTStatistics`: the
+containers stop gracefully, so the breakdown lands at the end of `logs/<service>.log` under
+`load/.work/<run>/`.

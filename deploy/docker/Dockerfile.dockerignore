@@ -1,0 +1,4 @@
+# The build context is a module's target/ directory: send only the Spring Boot jar.
+*
+!*.jar
+*.original

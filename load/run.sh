@@ -9,6 +9,10 @@
 # Java 21, docker, curl, jq, openssl. Starts its own auth-service, account-service, transfer-service and
 # both simulators from their jars, and stops them when done: the ports must be free.
 # Overrides: DURATION (10m), VUS (50), SEED (59), SETTLE_TIMEOUT (900 seconds).
+# STACK=images (#121) starts the same services from their images (deploy/scripts/build-images.sh,
+# IMAGE_TAG, default local) with ADR 006's memory limits, and records their memory every 10 seconds
+# in memory.txt. IMAGE_CPUS (default 2, the k3s node's) caps each container's CPUs, which is also
+# what each JVM sizes its threads and memory from; IMAGE_JAVA_OPTS is added to the image's JVM flags.
 set -euo pipefail
 
 # A laptop that sleeps mid-run freezes every service and leaves the run half-settled: keep it awake.
@@ -35,6 +39,13 @@ VUS=${VUS:-50}
 SEED=${SEED:-59}
 SETTLE_TIMEOUT=${SETTLE_TIMEOUT:-900}
 K6_IMAGE=${K6_IMAGE:-grafana/k6:2.4.0}
+STACK=${STACK:-jars}
+IMAGE_TAG=${IMAGE_TAG:-local}
+IMAGE_CPUS=${IMAGE_CPUS:-2}
+IMAGE_JAVA_OPTS=${IMAGE_JAVA_OPTS:-}
+stack_note=""
+[[ $STACK == images ]] && stack_note=" ($IMAGE_CPUS CPUs each${IMAGE_JAVA_OPTS:+, extra JVM flags: $IMAGE_JAVA_OPTS})"
+[[ $STACK == jars || $STACK == images ]] || { echo "STACK is jars or images" >&2; exit 2; }
 # Faults on both rails (docs/design/phase3-rails.md, "Measuring it").
 FAULTS='{"failureRate": 0.15, "timeoutRate": 0.05, "latencyRate": 0.10, "latency": "2s", "duplicateCallbackRate": 0.05}'
 
@@ -74,7 +85,12 @@ done
 jar() { ls "$root/$1/target/"$(basename "$1")-[0-9]*.jar 2>/dev/null | head -1; }
 for module in services/auth-service services/account-service services/transfer-service \
               simulators/momo-simulator simulators/ghipss-simulator; do
-  [[ -n "$(jar "$module")" ]] || { echo "No jar for $module: ./mvnw install -DskipTests" >&2; exit 1; }
+  if [[ $STACK == images ]]; then
+    docker image inspect "paylink-$(basename "$module"):$IMAGE_TAG" > /dev/null 2>&1 \
+      || { echo "No image for $module: deploy/scripts/build-images.sh" >&2; exit 1; }
+  else
+    [[ -n "$(jar "$module")" ]] || { echo "No jar for $module: ./mvnw install -DskipTests" >&2; exit 1; }
+  fi
 done
 set -a
 # shellcheck disable=SC1091
@@ -83,7 +99,14 @@ set +a
 
 # --- Start the stack -------------------------------------------------------------------------
 pids=()
+containers=()
 stop() {
+  # Containers first, gracefully, while their logs are still followed: a JVM asked to print
+  # statistics on exit (IMAGE_JAVA_OPTS) gets them into logs/.
+  if ((${#containers[@]})); then
+    docker stop -t 30 "${containers[@]}" > /dev/null 2>&1 || true
+    docker rm -f "${containers[@]}" > /dev/null 2>&1 || true
+  fi
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   wait 2>/dev/null || true
 }
@@ -92,6 +115,29 @@ trap stop EXIT
 start() { # module, then environment assignments
   local module=$1; shift
   local name; name=$(basename "$module")
+  if [[ $STACK == images ]]; then
+    # ADR 006's limits. Host networking keeps every URL the same as for the jars; the apps bind to
+    # 127.0.0.1 as they do by default. Run as this user in group 0, as OpenShift would pick a UID,
+    # so the container can read deploy/secrets (mode 700).
+    local mem=512m env=()
+    [[ $name == *-simulator ]] && mem=384m
+    [[ $name == transfer-service ]] && mem=768m
+    for assignment in "$@"; do env+=(-e "$assignment"); done
+    if [[ -n $IMAGE_JAVA_OPTS ]]; then
+      local base; base=$(docker image inspect "paylink-$name:$IMAGE_TAG" \
+        --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^JAVA_TOOL_OPTIONS=//p')
+      env+=(-e "JAVA_TOOL_OPTIONS=$base $IMAGE_JAVA_OPTS")
+    fi
+    docker rm -f "load-$name" > /dev/null 2>&1 || true
+    docker run -d --name "load-$name" --network host --memory "$mem" --cpus "$IMAGE_CPUS" --user "$(id -u):0" \
+      --env-file "$root/deploy/.env" -e SERVER_ADDRESS=127.0.0.1 \
+      -v "$root/deploy/secrets:/secrets:ro" -e PAYLINK_AUTH_SIGNING_KEY=/secrets/auth-signing-key.pem \
+      "${env[@]}" "paylink-$name:$IMAGE_TAG" > /dev/null
+    containers+=("load-$name")
+    docker logs -f "load-$name" > "$work/logs/$name.log" 2>&1 &
+    pids+=($!)
+    return
+  fi
   # From the module's folder, like spring-boot:run, so ../../deploy/.env and the signing key resolve.
   (cd "$root/$module" && exec env "$@" "$java" -jar "$(jar "$module")" > "$work/logs/$name.log" 2>&1) &
   pids+=($!)
@@ -105,7 +151,7 @@ healthy() { # url, name
   exit 1
 }
 
-log "Run $run: protections $mode, $VUS users for $DURATION, seed $SEED"
+log "Run $run: protections $mode, $VUS users for $DURATION, seed $SEED, from $STACK$stack_note"
 start services/auth-service
 start simulators/momo-simulator PAYLINK_SIMULATOR_FAULTS_SEED="$SEED"
 start simulators/ghipss-simulator PAYLINK_SIMULATOR_FAULTS_SEED="$SEED"
@@ -187,6 +233,14 @@ for port in 8185 8186; do
 done
 log "Faults on: $FAULTS"
 clock=$SECONDS
+if [[ $STACK == images ]]; then
+  # Memory against each container's limit while the load runs and transfers settle.
+  ( while sleep 10; do
+      docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.MemPerc}}' "${containers[@]}" \
+        | sed "s/^/$(date -u +%H:%M:%S) /"
+    done > "$results/memory.txt" 2>/dev/null ) &
+  pids+=($!)
+fi
 docker run --rm --network host -u "$(id -u):$(id -g)" -v "$root/load:/load" \
   -e SETUP_FILE="/load/.work/$run/setup.json" -e SEED="$SEED" -e VUS="$VUS" -e DURATION="$DURATION" \
   "$K6_IMAGE" run --quiet --summary-export "/load/results/$run/k6-summary.json" /load/transfers.js \
@@ -207,7 +261,7 @@ while true; do
 done
 
 {
-  echo "Run $run: protections $mode, $VUS users, $DURATION, seed $SEED, $(docker run --rm "$K6_IMAGE" version | head -1)"
+  echo "Run $run: protections $mode, $VUS users, $DURATION, seed $SEED, from $STACK$stack_note, $(docker run --rm "$K6_IMAGE" version | head -1)"
   echo "Commit $(git -C "$root" rev-parse --short HEAD); faults on both rails: $FAULTS"
   echo
   jq -r '.metrics | "Intents (transfers the script meant to make): \(.intents.count)",
@@ -219,5 +273,12 @@ done
     "$results/k6-summary.json"
   echo
   psql -f - < "$root/load/measure.sql"
+  if [[ -s $results/memory.txt ]]; then
+    echo
+    echo "Peak memory per container (limit), from memory.txt:"
+    awk '{ split($3, u, "MiB"); if (u[1] + 0 > peak[$2]) { peak[$2] = u[1] + 0; lim[$2] = $5; pct[$2] = $6 } }
+         END { for (c in peak) printf "  %-24s %6.1f MiB of %s (%s)\n", c, peak[c], lim[c], pct[c] }' \
+      "$results/memory.txt" | sort
+  fi
 } | tee "$results/measure.txt"
 log "Results in load/results/$run"

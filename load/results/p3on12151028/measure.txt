@@ -1,0 +1,30 @@
+Run p3on12151028: protections on, 50 users, 10m, seed 59, from images (2 CPUs each), k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64)
+Commit 2c4cd7f; faults on both rails: {"failureRate": 0.15, "timeoutRate": 0.05, "latencyRate": 0.10, "latency": "2s", "duplicateCallbackRate": 0.05}
+
+Intents (transfers the script meant to make): 24119
+  accepted (201/202): 24119
+  refused (4xx other than 409): 0
+  gave up after 4 attempts: 0
+Requests: 24795; client retries: 676
+Request duration ms: p50 19, p95 2025, p99 3000
+
+  type  | intents_with_a_transfer | transfers | intents_completed | duplicate_debits | intents_debited_more_than_once 
+--------+-------------------------+-----------+-------------------+------------------+--------------------------------
+ ALL    |                   24119 |     24119 |             24119 |                0 |                              0
+ BANK   |                    5964 |      5964 |              5964 |                0 |                              0
+ MOMO   |                    8674 |      8674 |              8674 |                0 |                              0
+ WALLET |                    9481 |      9481 |              9481 |                0 |                              0
+
+  type  |  status   | transfers | flagged 
+--------+-----------+-----------+---------
+ BANK   | COMPLETED |      5964 |       0
+ MOMO   | COMPLETED |      8674 |       0
+ WALLET | COMPLETED |      9481 |       0
+
+
+Peak memory per container (limit), from memory.txt:
+  load-account-service      361.7 MiB of 512MiB (70.64%)
+  load-auth-service         216.4 MiB of 512MiB (42.26%)
+  load-ghipss-simulator     252.7 MiB of 384MiB (65.81%)
+  load-momo-simulator       280.0 MiB of 384MiB (72.91%)
+  load-transfer-service     479.6 MiB of 768MiB (62.45%)
