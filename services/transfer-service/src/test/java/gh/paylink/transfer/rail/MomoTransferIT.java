@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -58,12 +59,24 @@ class MomoTransferIT extends IntegrationTest {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private RailGuards guards;
+
     private final UUID amaLogin = UUID.randomUUID();
     private final String ama = TOKENS.customer(amaLogin);
+
+    // The breaker belongs to the context, so it outlives a test: one that takes the rail down must not
+    // leave it open for the next. The dispatch job (#73) sends waiting transfers ten at a time, so a
+    // failing rail opens it within one round.
+    @BeforeEach
+    void closedBreaker() {
+        guards.get("momo").breaker().reset();
+    }
 
     @AfterEach
     void noFaults() {
         MomoRail.noFaults();
+        guards.get("momo").breaker().reset();
     }
 
     @Test
