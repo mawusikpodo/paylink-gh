@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -49,12 +50,24 @@ class BankTransferIT extends IntegrationTest {
     @Autowired
     private BankStatusJob statusJob;
 
+    @Autowired
+    private RailGuards guards;
+
     private final UUID amaLogin = UUID.randomUUID();
     private final String ama = TOKENS.customer(amaLogin);
+
+    // The breaker belongs to the context, so it outlives a test: one that takes the rail down must not
+    // leave it open for the next (#118). The dispatch job (#73) sends waiting transfers five at a time,
+    // so a failing rail opens it within one round.
+    @BeforeEach
+    void closedBreaker() {
+        guards.get("ghipss").breaker().reset();
+    }
 
     @AfterEach
     void noFaults() {
         GhipssRail.noFaults();
+        guards.get("ghipss").breaker().reset();
     }
 
     @Test
