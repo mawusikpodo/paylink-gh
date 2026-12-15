@@ -43,8 +43,10 @@ Three facts have changed since the plan was written, and they shape this decisio
    - the second copies the layers in, dependencies first, so a code-only change rebuilds one small
      layer.
 
-   Buildpacks (`spring-boot:build-image`) is measured once for comparison (#121) but not used: its
-   images are larger, and it hides the decisions this phase is meant to show.
+   Buildpacks (`spring-boot:build-image`) is measured for comparison in #121, but not used. Its
+   images are smaller: 307 MB against 360 MB, from a base with no shell. Its memory calculator
+   refuses to start in 512 MB, and once tuned to fit it leaves an 86 MB heap. It takes minutes per
+   app where the Dockerfile takes seconds. And it hides the decisions this phase is meant to show.
 2. **Base image: `eclipse-temurin:21-jre-noble`, pinned by digest.** It is the image the integration
    tests already run, it is multi-arch (amd64 and arm64), and Ubuntu's security fixes land quickly,
    which matters under a gate that fails on HIGH and CRITICAL with a fix. Distroless is smaller but
