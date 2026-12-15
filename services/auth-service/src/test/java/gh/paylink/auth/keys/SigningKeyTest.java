@@ -2,14 +2,18 @@ package gh.paylink.auth.keys;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import gh.paylink.auth.TestKeys;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SigningKeyTest {
 
@@ -71,5 +75,17 @@ class SigningKeyTest {
         assertThatThrownBy(() -> SigningKey.load(Path.of("does/not/exist.pem")))
                 .hasMessageContaining("PAYLINK_AUTH_SIGNING_KEY")
                 .hasMessageContaining("dev-secrets.sh");
+    }
+
+    @Test
+    void anUnreadableFileSaysItExistsAndWhoCannotReadIt(@TempDir Path dir) throws Exception {
+        Path pem = Files.writeString(dir.resolve("key.pem"), "not read");
+        Files.setPosixFilePermissions(pem, Set.of());
+        assumeFalse(Files.isReadable(pem), "root reads any file, so this can't be shown as root");
+
+        assertThatThrownBy(() -> SigningKey.load(pem))
+                .hasMessageContaining("exists but this process")
+                .hasMessageContaining(System.getProperty("user.name"))
+                .hasMessageNotContaining("not found");
     }
 }
