@@ -14,7 +14,8 @@ Phase 4 is closed: #76 to #88 merged (PRs #89, #92 to #95, #98, #99, #104 to #10
 retro in `docs/retros/phase4.md` (only your own notes are missing). First release
 [v0.4.0](https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0) published 2026-12-15 with
 its evidence, UAT signed off. Required checks on `main`: Lint, Unit tests, Integration tests,
-Coverage gate, Dependency scan, Secret scan, CodeQL.
+Coverage gate, Dependency scan, Secret scan, CodeQL, and since #123 Image scan, Image smoke (amd64)
+and Image smoke (arm64).
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -408,6 +409,13 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-15: #123 closed out. PR #139 merged.
+  - `main` now requires 10 checks: `Image scan`, `Image smoke (amd64)` and `Image smoke (arm64)`
+    added.
+  - Gate demo #140, a base image without Ubuntu's updates, was blocked by `Image scan` alone and
+    closed unmerged.
+  - The first publish (`c207d7f`) put all eight images in GHCR for amd64 and arm64, with SBOM and
+    provenance. They are public and pull anonymously.
 
 ## Next
 
@@ -431,11 +439,6 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
-- [ ] #123, after PR #139 merges:
-  - add `Image scan`, `Image smoke (amd64)` and `Image smoke (arm64)` to `main`'s required checks;
-  - demo a vulnerable base image on a throwaway PR;
-  - check the first publish to GHCR, and make the eight packages public so the cluster needs no
-    pull secret.
 
 ## Open decisions
 
