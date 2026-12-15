@@ -1,0 +1,23 @@
+Run p3on12150104: protections on, 50 users, 10m, seed 59, k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64)
+Commit 21c5e9e; faults on both rails: {"failureRate": 0.15, "timeoutRate": 0.05, "latencyRate": 0.10, "latency": "2s", "duplicateCallbackRate": 0.05}
+
+Intents (transfers the script meant to make): 24526
+  accepted (201/202): 24526
+  refused (4xx other than 409): 0
+  gave up after 4 attempts: 0
+Requests: 25040; client retries: 514
+Request duration ms: p50 30, p95 2038, p99 3000
+
+  type  | intents_with_a_transfer | transfers | intents_completed | duplicate_debits | intents_debited_more_than_once 
+--------+-------------------------+-----------+-------------------+------------------+--------------------------------
+ ALL    |                   24526 |     24526 |             24526 |                0 |                              0
+ BANK   |                    6054 |      6054 |              6054 |                0 |                              0
+ MOMO   |                    8828 |      8828 |              8828 |                0 |                              0
+ WALLET |                    9644 |      9644 |              9644 |                0 |                              0
+
+  type  |  status   | transfers | flagged 
+--------+-----------+-----------+---------
+ BANK   | COMPLETED |      6054 |       0
+ MOMO   | COMPLETED |      8828 |       0
+ WALLET | COMPLETED |      9644 |       0
+

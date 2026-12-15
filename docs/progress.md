@@ -7,7 +7,7 @@ Update this at the end of every working session so the next one starts where thi
 ## Current phase
 
 Phase 5 (weeks 12 to 13): Docker and Kubernetes; gate: merge to `main` deploys automatically, one rollback practised. Not started: its
-stories are not on the board yet. #73 (parallel dispatch) is carried over from Phase 3.
+stories are not on the board yet. #73 (parallel dispatch), the last of Phase 3, is in review.
 
 Phase 4 is closed: #76 to #88 merged (PRs #89, #92 to #95, #98, #99, #104 to #107, #112 to #114),
 retro in `docs/retros/phase4.md` (only your own notes are missing). First release
@@ -360,6 +360,11 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   Kpodo as the business user (12 of 12 pass, accepted), tag on 0cc918b, release run 49428600108
   published https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0 with test, coverage,
   scan, regression and k6 evidence and `SHA256SUMS` (all verified). Phase 4 closed
+- 2026-12-15: #73, the last Phase 3 story: `RailDispatchJob` pages through every due DEBITED
+  transfer (100 a page, 2,000 a round) and sends them in parallel, at most half the rail's bulkhead,
+  stopping when the breaker opens (`RailDispatchJobIT`). Load run `p3on12150104`: all 24,526
+  transfers COMPLETED 6 min 19 s after the load, against 2,463 still in flight at 15 min before.
+  transfer-service coverage 94.75% / 81.82%
 
 ## Next
 
@@ -369,8 +374,8 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 5: create its stories on the board from the plan and the Phase 4 retro's actions.
-      #73 when convenient
+- [ ] Merge #73's PR: it closes Phase 3's last story
+- [ ] Phase 5: create its stories on the board from the plan and the Phase 4 retro's actions
 - [ ] Turn on "enforce for admins" on `main` (Phase 4 retro)
 - [ ] Add your own notes to `docs/retros/phase4.md`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`

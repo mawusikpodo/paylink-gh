@@ -15,11 +15,14 @@ import org.springframework.validation.annotation.Validated;
  * @param dispatchInterval how often DEBITED rail transfers are sent again
  * @param dispatchAfter    how long a transfer stays DEBITED before the job takes it (its own request
  *                         is still sending it before that)
+ * @param dispatchBatchSize   DEBITED transfers read per page (#73)
+ * @param dispatchMaxPerRound the most transfers one round sends per rail; the rest wait for the next round
  * @param rails            settings per rail name ({@code momo}, {@code ghipss})
  */
 @Validated
 @ConfigurationProperties("paylink.resilience")
 public record ResilienceProperties(@NotNull Duration dispatchInterval, @NotNull Duration dispatchAfter,
+                                   @Min(1) int dispatchBatchSize, @Min(1) int dispatchMaxPerRound,
                                    @NotNull Map<String, @Valid Rail> rails) {
 
     /**
