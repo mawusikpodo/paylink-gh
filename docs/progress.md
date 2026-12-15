@@ -381,6 +381,23 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   - ingress-nginx is retired, so ingress uses k3s's Traefik.
 
   #127 corrected to route to api-gateway, not Kong.
+- 2026-12-15: #124 rewritten for one 2 OCPU / 12 GB node (ADR 006).
+- 2026-12-15: #121, container images.
+  - `deploy/docker/Dockerfile` packages each tested Boot jar in layers on
+    `eclipse-temurin:21-jre-noble`, pinned by digest, as UID 10001 with group-0 files.
+  - `deploy/scripts/build-images.sh` builds all eight apps in 21 s, or as amd64 and arm64 OCI
+    archives in 112 s. The final stage has no `RUN`, so building arm64 needs no emulation.
+  - Every image passed readiness and liveness; auth-service also passed under an arbitrary UID.
+  - `STACK=images load/run.sh` runs the baseline load from the images with memory limits. At the
+    default 75% heap, transfer-service held 98% of 512 MiB. Native Memory Tracking showed about
+    270 MiB outside the heap, so the image now uses a 50% heap and `MALLOC_ARENA_MAX=2`, and
+    transfer-service gets 768 MiB (ADR 006 amended).
+  - The final run (`p3on12151028`, 2 CPUs each) completed all 24,119 transfers with every
+    container under 75% at peak.
+  - Buildpacks measured, not adopted: 307 MB, but it refuses 512 MiB and leaves an 86 MiB heap once
+    tuned to fit.
+  - auth-service now says when its signing key exists but can't be read.
+  - Stacked on PR #137.
 
 ## Next
 
@@ -405,7 +422,6 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
-- [ ] Once ADR 006 is merged: change #124's acceptance criteria from two VMs to one (2 OCPU, 12 GB)
 
 ## Open decisions
 

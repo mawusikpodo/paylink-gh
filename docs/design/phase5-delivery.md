@@ -91,6 +91,49 @@ NetworkPolicies (#130) allow exactly these arrows, plus each app's calls to auth
 tokens and JWKS, and deny the rest. The simulators' callbacks to transfer-service are the one call
 that goes back up.
 
+## Images (#121)
+
+`deploy/docker/Dockerfile`, one for all eight apps; `deploy/scripts/build-images.sh` builds them.
+
+### Decided while building (#121)
+
+- **The build context is the module's `target/` directory**, filtered to the jar by
+  `Dockerfile.dockerignore`. Docker receives one file, not the repository.
+- **No `RUN` in the final stage.** Layers are extracted in a stage that runs on the build machine's
+  platform. The final stage only copies files and sets their owner with `COPY --chown`. So the
+  arm64 images build on an amd64 laptop with no emulation: all eight, for both platforms, in 112 s.
+  Starting the arm64 images needs an arm64 machine, which is #123's CI runner.
+- **`SERVER_ADDRESS=0.0.0.0` is set in the image**, because every app defaults to 127.0.0.1, which
+  inside a container is unreachable. Management ports keep their 127.0.0.1 default until the chart
+  opens them.
+- **Probe paths differ per app**, which the chart's values must carry:
+
+  | App | Management port | Liveness and readiness |
+  | --- | --- | --- |
+  | auth-service, account-service, transfer-service, onboarding-service | the app's own port | `/actuator/health/{liveness,readiness}` |
+  | api-gateway | 8180 | `/actuator/health/{liveness,readiness}` |
+  | notification-service | 8184 | `/admin/health/{liveness,readiness}` |
+  | momo-simulator, ghipss-simulator | 8185, 8186 | `/admin/health/{liveness,readiness}` |
+
+  Boot enables the probe groups when it detects Kubernetes; outside it, set
+  `MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED=true`.
+- **Mounted files must be readable by the container's user or group 0.** The first run failed
+  because auth-service's signing key, mode 600 and owned by the laptop's user, couldn't be read by
+  UID 10001. auth-service now says so instead of "not found". On Kubernetes a Secret volume's
+  `defaultMode` and the pod's `fsGroup` handle it. Locally, `load/run.sh` runs the containers as
+  the laptop's UID in group 0, which also shows that the image works under an arbitrary UID, as on
+  OpenShift.
+- **Memory:** heap at 50% of the limit, `MALLOC_ARENA_MAX=2`, and transfer-service at 768 MB, all
+  measured under load (ADR 006's #121 amendment; `docs/metrics.md`).
+- **The integration tests keep running jars in `eclipse-temurin:21-jre`, not the images.** The
+  images are built from the jars that `verify` produces. Having the tests use them would mean a
+  Docker build inside the Maven reactor, in both CI test jobs, to test the same JRE with the same
+  jar. #123's image job starts each image and checks its readiness before pushing, which covers
+  what the image adds: its layers, user and environment.
+- **Buildpacks was measured, not adopted.** Its image is smaller (307 MB against 360 MB, from a
+  base with no shell). But its memory calculator refuses 512 MB outright, and tuned to fit it
+  leaves an 86 MB heap. Its cold build is 385 s for one app.
+
 ## Chart shape (#125)
 
 - `deploy/helm/paylink-app`: Deployment, Service, ConfigMap, HPA (optional), ServiceAccount,

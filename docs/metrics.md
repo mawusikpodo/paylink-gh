@@ -112,3 +112,47 @@ after a failed Unit tests job, was skipped). All three were closed unmerged on 2
 Vulnerabilities over the phase: 3 high and 0 critical at the baseline (#81), 0 of any severity after
 #84, and still 0 on `main` at the end of the phase. The demo's critical one never reached `main`.
 
+
+## Phase 5: container images under load (#121)
+
+The Phase 3 baseline load (`load/run.sh on`: 50 users, 10 minutes, seed 59, 15% rail failures),
+run with `STACK=images`. auth-service, account-service, transfer-service and both simulators ran
+from their images with memory limits, and `docker stats` sampled every 10 seconds. Results:
+`load/results/p3on12150904`, `p3on12150933`, `p3on12151004`, `p3on12151028`.
+
+| Run | Heap share | CPUs per container | transfer-service peak (limit) | account-service peak (limit) | Transfers, all completed | p95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Jars, no limits (`p3on12150104`, Phase 3) | - | 12 | - | - | 24,526 | 2,038 ms |
+| `p3on12150904` | 75% | 12 | 503 MiB (512, 98%) | 389 MiB (512, 76%) | 24,390 | 2,024 ms |
+| `p3on12150933` | 65% | 12 | 500 MiB (512, 98%) | 398 MiB (512, 78%) | 23,939 | 2,030 ms |
+| `p3on12151004` | 65% | 2 | 487 MiB (512, 95%) | 387 MiB (512, 76%) | 23,794 | 2,031 ms |
+| `p3on12151028` (final) | 50%, `MALLOC_ARENA_MAX=2` | 2 | 480 MiB (768, 62%) | 362 MiB (512, 71%) | 24,119 | 2,025 ms |
+
+Every run completed every transfer, with no flagged transfers, no duplicate debits and no
+out-of-memory error. In each run the simulators peaked at 66 to 78% of 384 MiB and auth-service at
+42 to 52% of 512 MiB.
+
+- **The heap was not what filled the container.** Lowering the heap from 75% to 65% moved
+  transfer-service's peak by 3 MiB. Its memory was all anonymous (cgroup `memory.stat`: 470 MiB
+  `anon`, 2 MiB file cache).
+- **Native Memory Tracking at exit, transfer-service** (5-minute run, 2 CPUs), in committed MiB:
+
+  | Heap | Metaspace and class space | Code cache | Symbols | Shared classes | Other | Total |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 152 | 128 | 78 | 42 | 12 | 14 | 426 |
+
+  The container showed 490 MiB, so about 60 MiB more was native malloc that NMT does not track.
+  Roughly 270 MiB lives outside the heap. With a 333 MiB heap ceiling, transfer-service could
+  outgrow 512 MiB and be killed by the kernel without a Java error.
+- **Decision:** heap at 50% of the limit in the image, `MALLOC_ARENA_MAX=2`, and transfer-service
+  at 768 MiB. ADR 006's budget, amended, still leaves 3.3 GB of headroom.
+- **Images** (amd64, uncompressed): 332 to 385 MB with the Dockerfile; the application's own layers
+  are 65 MB, and the rest is the JRE base.
+  - All eight build in 21 s for this platform, and in 112 s for amd64 and arm64.
+  - account-service starts in 4.2 to 4.5 s from either the Dockerfile or the Buildpacks image.
+  - Buildpacks gives a 307 MB image, from a base with no shell, but takes 385 s for one app cold.
+    Its memory calculator refuses 512 MiB outright, and once tuned to fit (50 threads) it leaves an
+    86 MiB heap.
+- **CV line:** "Sized JVM containers from Native Memory Tracking under load rather than defaults:
+  found 270 MB of off-heap memory that would have had the kernel kill the transfer service at
+  512 MB, and set limits that hold every service under 75% at peak across 24k transfers."

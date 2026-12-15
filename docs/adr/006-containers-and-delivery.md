@@ -54,7 +54,7 @@ Three facts have changed since the plan was written, and they shape this decisio
    builds are a second, less tested target.
 3. **Images run as UID 10001 with files owned by group 0 and group-writable.** Kubernetes runs them as
    that non-root user. OpenShift substitutes a random UID in group 0 and needs no custom SCC. The JVM
-   gets `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`, so the heap follows the container
+   gets `-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError` (was 75; amended by #121, below), so the heap follows the container
    limit and an out-of-memory JVM restarts.
 4. **Images are built in CI, multi-arch, scanned, then pushed to GHCR.** `docker buildx` builds
    `linux/amd64,linux/arm64`. Only the final stage runs under QEMU, and it only copies files, so
@@ -117,10 +117,10 @@ Three facts have changed since the plan was written, and they shape this decisio
     | Postgres (6 databases) | 1.0 GB |
     | Kafka (512 MB heap) | 1.0 GB |
     | Redis | 0.2 GB |
-    | 6 services at 512 MB | 3.0 GB |
+    | 5 services at 512 MB, transfer-service at 768 MB (amended by #121) | 3.3 GB |
     | 2 simulators at 384 MB | 0.75 GB |
-    | **Total** | **8.45 GB** |
-    | Headroom: OS, a surge pod, an HPA replica | 3.5 GB |
+    | **Total** | **8.7 GB** |
+    | Headroom: OS, a surge pod, an HPA replica | 3.3 GB |
 
     CPU is the tighter limit: eight Spring Boot apps starting together on 2 OCPUs take minutes. Each
     Deployment therefore has a startup probe with room for a slow start. Rollouts use
@@ -173,3 +173,20 @@ Three facts have changed since the plan was written, and they shape this decisio
 - The image scan becomes the eighth required check on `main`.
 - The integration tests can later run the built images instead of copying jars into
   `eclipse-temurin:21-jre`. #121 decides whether that is worth the build-order change.
+
+## Amendment (#121, 2026-12-15): heap at half the limit, transfer-service at 768 MB
+
+Measured under the Phase 3 baseline load, with each container capped at 2 CPUs (`docs/metrics.md`,
+"Phase 5: container images under load"). A Spring Boot app here needs about 270 MB outside the
+heap: metaspace and class space, code cache, symbols, and native allocations. At 75%, transfer-service
+held 98% of 512 MB; lowering the heap to 65% changed its peak by 3 MB. Its heap ceiling plus what
+lies outside the heap was more than 512 MB, so the kernel could have killed it with no Java error.
+
+- The image sets `-XX:MaxRAMPercentage=50` and `MALLOC_ARENA_MAX=2`, which caps glibc's per-CPU
+  allocation pools.
+- transfer-service gets 768 MB; the other services stay at 512 MB and the simulators at 384 MB.
+- At peak, every container then stays under 75% of its limit: transfer-service 62% of 768 MB,
+  account-service 71% of 512 MB.
+- Budget: 8.7 GB, leaving 3.3 GB of headroom.
+- With 2 CPUs and under 1,792 MB, the JVM picks the Serial collector by itself. That is the right
+  choice for heaps of this size; G1 would only add memory.
