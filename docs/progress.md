@@ -6,20 +6,14 @@ Update this at the end of every working session so the next one starts where thi
 
 ## Current phase
 
-Phase 4 (weeks 10 to 11): testing and secure CI/CD. Stories #76 to #88 are on the board (42
-points, Backlog). #76 (ADR 005 and the design note `docs/design/phase4-pipeline.md`) is on branch
-merged (PR #89), and so are #77 (coverage gate, PR #92) and #90 (flaky test, PR #91). #81
-(security baseline, PR #93), #84 (fixes, PR #94) and #82 (scan gates, PR #95) are merged; "Dependency
-scan" and "Secret scan" are required on `main`. #83 (CodeQL, PR #98) is merged and "CodeQL" is
-required too; Dependabot's first update (PR #97) is merged. #78 (coverage, PR #99) is merged.
-#79 (WireMock edge cases, PR #104) is merged. #80 (contract tests, PR #105) is
-merged. #85 (one CI job per gate, PR #106) is
-merged; the required checks on `main` are now Lint, Unit tests, Integration tests, Coverage gate,
-Dependency scan, Secret scan and CodeQL. #86 (regression suite, PR #107) is merged. #88 (the gate
-demo) is done: throwaway PRs #109 to #111 were each blocked by their check and closed unmerged; the
-retro is in `docs/retros/phase4.md` (your notes missing), and the plan's Phase 4 gate is ticked. #88's
-docs are merged (PR #112). #87 (release workflow, UAT, v0.4.0) is on `release/87-evidence`; the tag
-waits for the UAT sign-off. #73 (parallel dispatch) is carried over from Phase 3.
+Phase 5 (weeks 12 to 13): Docker and Kubernetes; gate: merge to `main` deploys automatically, one rollback practised. Not started: its
+stories are not on the board yet. #73 (parallel dispatch) is carried over from Phase 3.
+
+Phase 4 is closed: #76 to #88 merged (PRs #89, #92 to #95, #98, #99, #104 to #107, #112 to #114),
+retro in `docs/retros/phase4.md` (only your own notes are missing). First release
+[v0.4.0](https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0) published 2026-12-15 with
+its evidence, UAT signed off. Required checks on `main`: Lint, Unit tests, Integration tests,
+Coverage gate, Dependency scan, Secret scan, CodeQL.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -361,6 +355,11 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `deploy/scripts/escaped-defects.sh` counts `found-after-merge` issues per release (v0.4.0: 6, all
   fixed). UAT: `docs/uat/v0.4.0.md` (12 business scenarios, sign-off); `KEEP_RUNNING=1
   regression/run.sh` keeps the stack up to walk them in Postman. Runbook `docs/runbooks/release.md`
+- 2026-12-15: v0.4.0, the first release: dry run 49416607156 (one Maven Central 429 in the
+  regression job, passed on re-run), UAT pre-filled from it (PR #114) and signed off by Mawusi
+  Kpodo as the business user (12 of 12 pass, accepted), tag on 0cc918b, release run 49428600108
+  published https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0 with test, coverage,
+  scan, regression and k6 evidence and `SHA256SUMS` (all verified). Phase 4 closed
 
 ## Next
 
@@ -370,8 +369,9 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
 - [ ] Local setup for #50 and #51: run `deploy/scripts/dev-secrets.sh` again (adds
       `MOMO_WEBHOOK_SECRET`), and create the new databases in the existing Postgres volume once:
       `docker exec paylink-postgres-1 createdb -U paylink momo_db` (and `ghipss_db`)
-- [ ] Phase 4: #87's PR, then walk and sign `docs/uat/v0.4.0.md`, dry-run the release, tag v0.4.0.
+- [ ] Phase 5: create its stories on the board from the plan and the Phase 4 retro's actions.
       #73 when convenient
+- [ ] Turn on "enforce for admins" on `main` (Phase 4 retro)
 - [ ] Add your own notes to `docs/retros/phase4.md`
 - [ ] Run `deploy/scripts/dev-secrets.sh` again: it adds `NOTIFICATION_SERVICE_CLIENT_SECRET`
       (auth-service and notification-service need it)
