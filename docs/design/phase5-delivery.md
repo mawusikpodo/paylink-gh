@@ -99,10 +99,11 @@ that goes back up.
 
 - **The build context is the module's `target/` directory**, filtered to the jar by
   `Dockerfile.dockerignore`. Docker receives one file, not the repository.
-- **No `RUN` in the final stage.** Layers are extracted in a stage that runs on the build machine's
-  platform. The final stage only copies files and sets their owner with `COPY --chown`. So the
-  arm64 images build on an amd64 laptop with no emulation: all eight, for both platforms, in 112 s.
-  Starting the arm64 images needs an arm64 machine, which is #123's CI runner.
+- **No `RUN` in the final stage** (changed by #123, below). Layers are extracted in a stage that
+  runs on the build machine's platform. The final stage only copies files and sets their owner with
+  `COPY --chown`. So the arm64 images built on an amd64 laptop with no emulation: all eight, for
+  both platforms, in 112 s. Starting the arm64 images needs an arm64 machine, which is #123's CI
+  runner.
 - **`SERVER_ADDRESS=0.0.0.0` is set in the image**, because every app defaults to 127.0.0.1, which
   inside a container is unreachable. Management ports keep their 127.0.0.1 default until the chart
   opens them.
@@ -133,6 +134,48 @@ that goes back up.
 - **Buildpacks was measured, not adopted.** Its image is smaller (307 MB against 360 MB, from a
   base with no shell). But its memory calculator refuses 512 MB outright, and tuned to fit it
   leaves an 86 MB heap. Its cold build is 385 s for one app.
+
+## Images in CI (#123)
+
+| Job (check name) | Runs on | Does | Fails when |
+| --- | --- | --- | --- |
+| `Image scan` | PRs and `main` | Packages the jars, builds the eight images, then `security-scan.sh images` (pinned Trivy, `.trivyignore.yaml`) | HIGH or CRITICAL with a fix in any image |
+| `Image smoke (amd64)`, `Image smoke (arm64)` | PRs and `main`, on `ubuntu-latest` and `ubuntu-24.04-arm` | `smoke-images.sh`: every image beside Postgres, Redis and Kafka, with its memory limit and 2 CPUs | An image that does not report ready and live within 3 minutes |
+| `Publish images` | `main` only, after every other job | amd64 + arm64 to `ghcr.io/mawusikpodo/paylink-<app>:<commit>`, with an SBOM and build provenance; digests in the run's summary | A build or push error |
+
+The release workflow (`release.yml`) does not build images. Its `Images` job checks that CI
+published the tagged commit's images, then adds the version as a tag. A release therefore ships
+the bytes CI tested on `main`.
+
+### Decided while building (#123)
+
+- **Scanned once, for amd64.** Both platforms' images come from the same Ubuntu release, with the
+  same package versions and the same jars, so a second scan would repeat the first. Trivy's own
+  binary is fetched per platform (`Linux-64bit` or `Linux-ARM64`), so the script also runs on an
+  Arm laptop.
+- **The smoke test runs on a real arm64 runner**, free for public repositories, not under QEMU.
+  It is the first run of the arm64 images anywhere, and it is the k3s node's platform.
+- **Throwaway secrets in CI.** The smoke job runs `dev-secrets.sh`, as a developer does once. The
+  values exist only for that run. auth-service runs as the runner's UID in group 0, to read the
+  mode-700 key; the other seven run as the image's UID 10001. So both cases are checked on every PR.
+- **Each image job packages the jars itself**, as the dependency scan does (#82). That takes about
+  two minutes, alongside the test jobs and off the critical path. Passing 500 MB of jars between
+  jobs would be slower (#85).
+- **The first image scan failed, on the base image.** Every image carried CVE-2026-136270, HIGH,
+  in glibc 2.39-0ubuntu8.12 from `eclipse-temurin:21-jre-noble`. Ubuntu had published 8.13, but
+  Adoptium's newest image, built 2 December, did not have it yet. The jars were clean.
+  - The image now applies Ubuntu's updates in its own stage (`apt-get upgrade`), rather than
+    accepting the finding until Adoptium rebuilds. A fix that exists ships the same day.
+  - The cost is about 60 MB per image (account-service 360 to 420 MB): upgraded packages form a new
+    layer over the old ones, but the layer is shared by all eight images.
+  - That `RUN` executes on the target platform, so building arm64 on amd64 now needs QEMU. That
+    affects the publish job and local multi-arch builds. The smoke jobs build natively on each
+    platform.
+  - It also means two builds of the same commit on different days can differ, whenever Ubuntu has
+    published an update in between. #129's "redeploy only what changed" must compare the app's own
+    layers, or accept that an Ubuntu fix rolls every app, which is arguably what it should do.
+- **Nothing is pushed from a PR.** `Publish images` is the only job with `packages: write`, and it
+  runs only for a push to `main`, after every check.
 
 ## Chart shape (#125)
 

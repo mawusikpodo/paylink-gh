@@ -6,7 +6,10 @@
 #   deploy/scripts/build-images.sh account-service      # just one
 #   PLATFORMS=linux/amd64,linux/arm64 deploy/scripts/build-images.sh
 #                                                       # both platforms, as an OCI archive per app in
-#                                                       # target/images/ (Docker can't load a multi-arch image)
+#                                                       # target/images/ (Docker can't load a multi-arch image).
+#                                                       # The image's security-update step runs on each
+#                                                       # platform: another platform needs QEMU
+#                                                       # (docker run --privileged tonistiigi/binfmt --install arm64)
 #
 # TAG (default: local) and REGISTRY (default: none, so images are paylink-<app>:<tag>) set the name;
 # IMAGE_TAG and IMAGE_REGISTRY, which the scan, smoke and load scripts read, work too.

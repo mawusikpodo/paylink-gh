@@ -20,9 +20,19 @@ WORKDIR /build
 COPY ${JAR} app.jar
 RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
 
-# Stage 2 only copies files: no RUN, so it needs no emulation either. Layers go from least to most
-# likely to change, so a code-only change replaces the last, small layer.
-FROM ${JRE_IMAGE}
+# Stage 2: the JRE base with Ubuntu's security updates applied (#123). The base image is rebuilt on
+# Adoptium's schedule; a fix Ubuntu has published (the first image scan found one in glibc) should
+# not wait for it. This RUN executes on the target platform, so an arm64 image built on amd64 needs
+# QEMU here, and only here. It is the only layer that changes when Ubuntu publishes a fix.
+FROM ${JRE_IMAGE} AS runtime
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --no-install-recommends \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/*
+
+# Stage 3 only copies the app in. Layers go from least to most likely to change, so a code-only
+# change replaces the last, small layer.
+FROM runtime
 ARG APP
 LABEL org.opencontainers.image.title="paylink-${APP}" \
       org.opencontainers.image.source="https://github.com/mawusikpodo/paylink-gh" \
