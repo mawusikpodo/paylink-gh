@@ -11,8 +11,8 @@
 # from the deploy branch), plus the data stores, the edge and the sealed secrets. From then on
 # Git is the only way in: each sync is automated, and a change made by hand is put back.
 #
-# Overrides, for a rehearsal on k3d (docs/runbooks/local-cluster.md): CHART_REVISION (main),
-# DEPLOY_BRANCH (deploy/<env>), ROOT_VALUES (a YAML file of extra values for deploy/argocd/apps).
+# Overrides, for a rehearsal on k3d (docs/runbooks/local-cluster.md): CHART_REVISION (main) and
+# ROOT_VALUES, a YAML file of extra values for deploy/argocd/apps (deploy/argocd/k3d-rehearsal.yaml).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 eval "$(deploy/scripts/k8s-tools.sh env)"
@@ -22,13 +22,13 @@ REPO_URL=https://github.com/mawusikpodo/paylink-gh.git
 log() { echo "[$(date +%H:%M:%S)] $*" >&2; }
 
 install() {
-  local env=$1 chart_rev=${CHART_REVISION:-main} deploy_branch=${DEPLOY_BRANCH:-deploy/$1}
+  local env=$1 chart_rev=${CHART_REVISION:-main}
   [[ -d deploy/helm/environments/$env ]] || { echo "No environment $env" >&2; exit 2; }
   log "Argo CD (chart $ARGOCD_CHART_VERSION)"
   helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
     --version "$ARGOCD_CHART_VERSION" -n argocd --create-namespace -f deploy/argocd/values.yaml \
     --wait --timeout 10m > /dev/null
-  log "Root Application for $env: charts from $chart_rev, tags from $deploy_branch"
+  log "Root Application for $env: charts from $chart_rev"
   local extra=""
   [[ -n ${ROOT_VALUES:-} ]] && extra=$(sed 's/^/        /' "$ROOT_VALUES")
   kubectl apply -f - > /dev/null <<YAML
@@ -49,7 +49,6 @@ spec:
         environment: $env
         repoURL: $REPO_URL
         chartRevision: $chart_rev
-        deployBranch: $deploy_branch
 $extra
   syncPolicy:
     automated: {prune: true, selfHeal: true}

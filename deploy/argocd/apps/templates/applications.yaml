@@ -28,17 +28,16 @@ spec:
         releaseName: {{ . }}
         ignoreMissingValueFiles: true
         valueFiles:
-          - $values/deploy/helm/values/{{ . }}.yaml
-          - $values/deploy/helm/environments/{{ $env }}/common.yaml
-          - $values/deploy/helm/environments/{{ $env }}/{{ . }}.yaml
+          # Relative to the chart, so from the same revision. Argo CD refuses two $refs to one
+          # repository at different revisions, so only the tag file is a $ref.
+          - ../values/{{ . }}.yaml
+          - ../environments/{{ $env }}/common.yaml
+          - ../environments/{{ $env }}/{{ . }}.yaml
           - $images/deploy/helm/environments/{{ $imagesEnv }}/images.yaml
         {{- with $root.Values.appValues }}
         valuesObject:
           {{- toYaml . | nindent 10 }}
         {{- end }}
-    - repoURL: {{ $root.Values.repoURL }}
-      targetRevision: {{ $root.Values.chartRevision }}
-      ref: values
     - repoURL: {{ $root.Values.repoURL }}
       targetRevision: {{ $root.Values.deployBranch }}
       ref: images
