@@ -409,6 +409,16 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-16: #149, connection pools sized to fit a full rollout.
+  - Measured with `load/connections.sh` (busy connections per database every 200 ms) during the p3
+    load on images and on k3d.
+  - Pools now: transfer-service and account-service 10, auth-service and the simulators 4,
+    onboarding-service and notification-service 3; 2 idle each. Postgres has `max_connections` 120.
+  - `helm-check.sh` fails if an app with a database has no pool, or if the pools at their most pods
+    plus a rollout pass the limit: k3d 86 and k3s 96 of 120.
+  - All eight restarted at once under load: before, 91 refusals and 2 crash-looping services; after,
+    none, with a peak of 68 connections.
+  - `sealed-secrets.sh` restarts a secret's users together again.
 - 2026-12-16: #128, sealed secrets, built and tested on k3d.
   - `deploy/scripts/sealed-secrets.sh` installs the controller and fetches its certificate. It
     generates every Secret the charts use, seals them into `deploy/sealed/<env>/`, applies them,

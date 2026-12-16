@@ -22,3 +22,5 @@ resources:
     memory: 384Mi
 networkPolicy:
   allowFrom: [transfer-service]
+# Postgres pool, from the most connections in use under load: busy max 2 (#149).
+dbPool: {maxSize: 4, minIdle: 2}

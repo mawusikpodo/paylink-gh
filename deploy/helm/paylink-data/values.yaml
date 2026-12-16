@@ -8,6 +8,11 @@ postgres:
   storage: 5Gi
   # The superuser; every service logs in as it (one database each, as in compose).
   credentialsSecret: paylink-db   # keys: username, password
+  # Every app's pool shares these (#149). helm-check.sh checks the pools fit, with room left for
+  # the backup job, a restore drill and an operator's psql. Each connection is a process with its
+  # own memory, within the limit below: about 3 MB idle (measured), plus work_mem (4 MB) per sort
+  # while a query runs. 120 at work is about 600 MB with shared_buffers, inside 1 GiB.
+  maxConnections: 120
   resources:
     requests: {cpu: 100m, memory: 512Mi}
     limits: {memory: 1Gi}

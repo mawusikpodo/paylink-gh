@@ -1,0 +1,45 @@
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.789Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.789Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.790Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.790Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.791Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.812Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.812Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.812Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.812Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.812Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.812Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.813Z dropped balance: 500 " source=console
+time="2026-12-16T15:10:31Z" level=warning msg="2026-12-16T15:10:31.813Z dropped balance: 500 " source=console
+
+
+  █ THRESHOLDS 
+
+    dropped
+    ✗ 'count==0' count=13
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    dropped........................: 13     0.003809/s
+
+    HTTP
+    http_req_duration..............: avg=7.2s  p(50)=10.68ms p(95)=159.77ms p(99)=609.09ms max=53m54s
+      { expected_response:true }...: avg=6.79s p(50)=10.67ms p(95)=155.84ms p(99)=607.22ms max=53m54s
+    http_req_failed................: 0.16%  13 out of 7676
+    http_reqs......................: 7676   2.249203/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.06s p(50)=1.01s   p(95)=1.16s    p(99)=2.13s    max=3.49s 
+    iterations.....................: 6796   1.991347/s
+    vus............................: 6      min=6          max=40
+    vus_max........................: 40     min=40         max=40
+
+    NETWORK
+    data_received..................: 2.5 MB 734 B/s
+    data_sent......................: 612 kB 179 B/s
+
+
+
+time="2026-12-16T15:12:16Z" level=error msg="thresholds on metrics 'dropped' have been crossed"

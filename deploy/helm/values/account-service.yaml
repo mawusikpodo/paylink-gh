@@ -11,3 +11,6 @@ secretEnv:
   DB_PASSWORD: {secret: paylink-db, key: password}
 networkPolicy:
   allowFrom: [api-gateway, transfer-service, onboarding-service, notification-service]
+# Postgres pool, from the most connections in use under load (#149): busy max 5 and 7 in steady runs,
+# 8 of 8 while every app restarted at once. Kept at the default, like transfer-service: the hot path.
+dbPool: {maxSize: 10, minIdle: 2}

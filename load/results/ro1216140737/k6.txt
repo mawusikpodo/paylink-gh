@@ -1,0 +1,31 @@
+
+
+  █ THRESHOLDS 
+
+    dropped
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    dropped........................: 0      0/s
+
+    HTTP
+    http_req_duration..............: avg=59.56ms p(50)=10.55ms p(95)=187.14ms p(99)=1.01s max=2.45s
+      { expected_response:true }...: avg=59.56ms p(50)=10.55ms p(95)=187.14ms p(99)=1.01s max=2.45s
+    http_req_failed................: 0.00%  0 out of 7595
+    http_reqs......................: 7595   42.004091/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.07s   p(50)=1.01s   p(95)=1.17s    p(99)=2.34s max=3.65s
+    iterations.....................: 6743   37.292112/s
+    vus............................: 40     min=40        max=40
+    vus_max........................: 40     min=40        max=40
+
+    NETWORK
+    data_received..................: 2.5 MB 14 kB/s
+    data_sent......................: 602 kB 3.3 kB/s
+
+
+

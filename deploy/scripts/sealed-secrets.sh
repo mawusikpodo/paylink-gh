@@ -116,14 +116,17 @@ wait_unsealed() {
   die "The controller did not unseal $s"
 }
 
-# One at a time: during a rollout the old pod keeps its connection pool while the new one opens its
-# own. All seven at once (paylink-db) passed Postgres's 100 connections ("too many clients").
+# All at once, then wait for each. Safe since #149: the pools are sized so that every app restarting
+# together fits Postgres's connections (helm-check.sh checks it). Before, all seven at once passed
+# the limit ("too many clients"), and #128 restarted them one by one.
 restart_users() {
-  local d
+  local d deploys=()
   for d in ${USERS[$1]}; do
     [[ $d == "(the"* || $d == postgres ]] && continue
-    kubectl -n "$NS" get deploy "$d" > /dev/null 2>&1 || continue
-    kubectl -n "$NS" rollout restart "deploy/$d" > /dev/null
+    kubectl -n "$NS" get deploy "$d" > /dev/null 2>&1 && deploys+=("$d")
+  done
+  for d in "${deploys[@]}"; do kubectl -n "$NS" rollout restart "deploy/$d" > /dev/null; done
+  for d in "${deploys[@]}"; do
     kubectl -n "$NS" rollout status "deploy/$d" --timeout=5m > /dev/null
     log "  $d restarted"
   done
