@@ -1,0 +1,33 @@
+time="2026-12-16T14:03:29Z" level=warning msg="2026-12-16T14:03:29.107Z dropped balance: 503 " source=console
+
+
+  █ THRESHOLDS 
+
+    dropped
+    ✗ 'count==0' count=1
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    dropped........................: 1      0.005528/s
+
+    HTTP
+    http_req_duration..............: avg=37.64ms p(50)=9.44ms p(95)=107.82ms p(99)=428.8ms  max=3.33s
+      { expected_response:true }...: avg=37.64ms p(50)=9.44ms p(95)=107.83ms p(99)=428.87ms max=3.33s
+    http_req_failed................: 0.01%  1 out of 7799
+    http_reqs......................: 7799   43.115916/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.04s   p(50)=1.01s  p(95)=1.12s    p(99)=1.57s    max=4.35s
+    iterations.....................: 6919   38.250933/s
+    vus............................: 40     min=40        max=40
+    vus_max........................: 40     min=40        max=40
+
+    NETWORK
+    data_received..................: 2.5 MB 14 kB/s
+    data_sent......................: 617 kB 3.4 kB/s
+
+
+
+time="2026-12-16T14:05:05Z" level=error msg="thresholds on metrics 'dropped' have been crossed"

@@ -41,3 +41,5 @@ networkPolicy:
   allowFrom: [api-gateway, account-service, transfer-service, onboarding-service,
               notification-service, momo-simulator, ghipss-simulator]
   allowIngressController: true
+# Postgres pool, from the most connections in use under load: busy max 2 (#149).
+dbPool: {maxSize: 4, minIdle: 2}

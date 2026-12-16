@@ -18,3 +18,5 @@ secretEnv:
 networkPolicy:
   # Nothing calls it; it only consumes events.
   allowFrom: []
+# Postgres pool, from the most connections in use under load: busy max 1 (#149).
+dbPool: {maxSize: 3, minIdle: 2}

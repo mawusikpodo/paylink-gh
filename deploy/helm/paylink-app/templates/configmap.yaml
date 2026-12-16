@@ -12,6 +12,11 @@ data:
   MANAGEMENT_ADDRESS: "0.0.0.0"
   {{- end }}
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  {{- with .Values.dbPool }}
+  # Hikari's pool, sized to fit Postgres's connections (#149, helm-check.sh checks the sum).
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: {{ .maxSize | quote }}
+  SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: {{ .minIdle | quote }}
+  {{- end }}
   {{- range $k, $v := mergeOverwrite (deepCopy .Values.commonEnv) .Values.env }}
   {{ $k }}: {{ tpl ($v | toString) $ | quote }}
   {{- end }}

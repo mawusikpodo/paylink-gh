@@ -44,19 +44,19 @@ git add deploy/sealed/k3s/<secret>.yaml && git commit -m "Rotate <secret>"   # n
 
 The script checks the cluster is the one the files were sealed for, and makes new values. Then it
 seals and applies them, and waits until the controller has opened the new file. It restarts what
-uses the secret, one Deployment at a time.
+uses the secret, all together.
 
 | Secret | Time on k3d | What people notice |
 | --- | --- | --- |
-| `paylink-db` | 75 s | Nothing. Postgres gets the new password first (open connections carry on), then the seven services restart one by one |
+| `paylink-db` | 75 s, restarting one at a time (#128). Since #149 they restart together; all eight restarting at once took 41 s | Nothing. Postgres gets the new password first (open connections carry on), then the seven services restart |
 | `paylink-auth-clients` | 42 s | Service-to-service calls needing a new token fail for a few seconds, between auth-service's restart and the client's |
 | `paylink-auth-signing-key` | 11 s | Tokens signed with the old key are refused: everyone logs in again, and a partner's token is refused until it asks for a new one |
 | `paylink-momo-webhook` | 21 s | A MoMo callback in flight may fail its signature check; the simulator retries it with backoff |
 | `paylink-onboarding-otp` | 11 s | A customer part-way through signing up needs a new code |
 
-One at a time, because during a rollout each old pod keeps its connection pool (10 connections)
-while the new one opens its own. Restarting all seven at once went past Postgres's 100 connections
-("too many clients") on k3d.
+During a rollout each old pod keeps its connection pool while the new one opens its own. Before #149
+that took all seven past Postgres's limit ("too many clients"), so #128 restarted them one at a time.
+The pools are now sized so every app can restart at once (`helm-check.sh` checks it).
 
 ## Replace the ADMIN
 

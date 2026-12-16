@@ -28,3 +28,5 @@ hpa:
 networkPolicy:
   # The gateway; momo-simulator's signed callbacks.
   allowFrom: [api-gateway, momo-simulator]
+# Postgres pool, from the most connections in use under load: busy max 10 of 10 in both runs (#149): kept at the default, the one pool in use to its limit.
+dbPool: {maxSize: 10, minIdle: 2}

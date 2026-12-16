@@ -347,14 +347,40 @@ the bytes CI tested on `main`.
   - The database password also changes in Postgres (`ALTER USER`, password on stdin).
   - The backups' passphrase never rotates in place: existing backups would become unreadable.
   - The ADMIN is replaced, not rotated: auth-service only creates one that doesn't exist.
-- **Restarts after a rotation go one Deployment at a time.** All seven at once passed Postgres's 100
-  connections: at rest the seven pools hold 70, and a rolling pod briefly holds two pools.
+- **Restarts after a rotation went one Deployment at a time.** All seven at once passed Postgres's
+  100 connections: at rest the seven pools hold 70, and a rolling pod briefly holds two pools.
+  Superseded by #149, which sized the pools so all of them can restart together.
 - **The local cluster keeps `deploy/.env`'s values**, so it can be recreated in minutes.
   `SECRETS=sealed` rehearses the k3s path on a fresh cluster. The regression suite then uses the
   cluster's own ADMIN and client secrets.
 - **Found while testing gitleaks against sealed files:** an allowance with `paths` exempts the whole
   file, whatever its `condition` says. The two existing allowances had made every secret under
   `docs/portal/` and `/src/test/` invisible. All three are now patterns only (`docs/security.md`).
+
+### Decided while building (#149)
+
+- **Pools sized from measurement, not guessed.** Busy connections per database were sampled every
+  200 ms (`load/connections.sh`) during the p3 load on images (23,699 transfers) and on k3d.
+  - transfer-service filled its pool of 10 in every run. account-service reached 7 steady and 8
+    while everything restarted. Both keep 10.
+  - auth-service and the simulators never used more than 2, so 4. onboarding-service and
+    notification-service never more than 1, so 3.
+  - Every pool keeps 2 idle (`minIdle`), not all 10, so a quiet cluster holds about 21 connections,
+    not 70.
+- **The budget is a check, not a comment.** `helm-check.sh` reads the rendered manifests: every app
+  using `paylink-db` must set `dbPool`. Each needs pool × (most pods + 1): the HPA's maximum, plus
+  the extra pod of a rollout. The total plus a reserve of 10 (backup, restore drill, psql) must fit
+  `max_connections`. CI fails otherwise. Today: k3d 86 and k3s 96 of 120.
+- **Postgres to 120 connections, set explicitly** (`postgres.maxConnections`). An idle connection
+  costs about 3 MB (measured); 120 at work, each sorting in `work_mem`, is about 600 MB with
+  `shared_buffers`. That's inside the 1 GiB ADR 006 gives Postgres, so its figure stands.
+- **Shown by restarting every app at once under load.** Before, Postgres refused 91 connections, two
+  services crash-looped on start-up and one request was dropped. After, nothing was refused,
+  restarted or dropped, and connections peaked at 68 of 120.
+  - One rerun is discarded: the laptop was frozen for 54 minutes mid-run (its slowest request
+    "took" 54 minutes), and 13 reads failed right after it woke. The rerun was clean.
+- **Sizes are per app in `values/`, not in `application.yml`:** what fits depends on how many pods
+  each environment runs. Locally the jars keep Hikari's default of 10.
 
 ## Order of work
 

@@ -59,6 +59,7 @@ spec:
       containers:
         - name: postgres
           image: {{ $v.image }}
+          args: [-c, "max_connections={{ $v.maxConnections }}"]
           env:
             - name: POSTGRES_USER
               valueFrom:

@@ -85,6 +85,13 @@ ingress:
   # Traefik middlewares, as <namespace>-<name>@kubernetescrd (the HTTPS redirect, from paylink-edge).
   middlewares: [paylink-redirect-https@kubernetescrd]
 
+# The app's Postgres connection pool, for the apps with a database (#149). Every pod of every app
+# shares Postgres's max_connections, and during a rollout a pod's old and new copies both hold
+# a pool: helm-check.sh adds up maxSize x (most pods + 1) per environment and fails past the limit.
+# minIdle: what an idle pod keeps open; the pool grows to maxSize under load and shrinks back
+# after Hikari's idle timeout (10 minutes).
+dbPool: null          # {maxSize: 4, minIdle: 2}
+
 service:
   # Set to reach the app on the node's port (local k3d only; on k3s, ingress does it, #127).
   nodePort: null

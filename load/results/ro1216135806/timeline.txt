@@ -1,0 +1,2 @@
+[13:58:18] Run ro1216135806: 40 customers for 3m; rolling: 
+requests: 7883, dropped: 0, rate-limited: 0, p95: 53 ms, max: 2396 ms

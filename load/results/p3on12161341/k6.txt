@@ -1,0 +1,28 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    attempts.......................: 24439 40.397994/s
+    client_retries.................: 740   1.22323/s
+    intents........................: 23699 39.174764/s
+    intents_accepted...............: 23699 39.174764/s
+
+    HTTP
+    http_req_duration..............: avg=225.64ms p(50)=23.8ms  p(95)=2.03s    p(99)=3s    max=3s    
+      { expected_response:true }...: avg=144.33ms p(50)=23.39ms p(95)=807.38ms p(99)=2.18s max=2.89s 
+    http_req_failed................: 3.02% 740 out of 24439
+    http_reqs......................: 24439 40.397994/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.26s    p(50)=1.08s   p(95)=3.19s    p(99)=5.21s max=11.72s
+    iterations.....................: 23699 39.174764/s
+    vus............................: 2     min=2            max=50
+    vus_max........................: 50    min=50           max=50
+
+    NETWORK
+    data_received..................: 20 MB 32 kB/s
+    data_sent......................: 29 MB 47 kB/s
+
+
+

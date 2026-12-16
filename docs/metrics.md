@@ -269,3 +269,35 @@ On a fresh k3d cluster with secrets made the k3s way (`SECRETS=sealed`).
   from developer values. Every secret rotates with one command, rehearsed under the regression
   suite. Along the way, found and closed a gap that had hidden test and docs folders from the
   secret scanner."
+
+## Phase 5: connection pools that fit a full rollout (#149)
+
+Sampled every 200 ms with `load/connections.sh`. "Busy" means a connection in use (any state but
+idle).
+
+**Measured use, the most busy at once:**
+
+| Database | p3 load on images (`p3on12161341`, 23,699 transfers) | k3d, 40 customers + 2 regression runs | Pool now |
+| --- | --- | --- | --- |
+| transfer_db | 10 (of 10) | 10 (of 10) | 10 |
+| account_db | 5 | 5; 7 in a steady rerun | 10 |
+| auth_db | 1 | 2 | 4 |
+| momo_db, ghipss_db | 2 | 1 | 4 |
+| notification_db, onboarding_db | not in p3 | 1 | 3 |
+
+**All eight Deployments restarted at once, under 40 customers' load (k3d):**
+
+| | Before (pools of 10, max 100) | After (sized pools, max 120) |
+| --- | --- | --- |
+| Postgres "too many clients" refusals | 91 | 0 |
+| Pods that crash-looped on start-up | 2 (onboarding, transfer; 2 restarts each) | 0 |
+| Connections at peak | 105 (over the limit) | 68 of 120 |
+| Time for all eight to roll | 71 s | 41 s |
+| Requests dropped | 1 of 7,799 | 0 of 7,498 |
+| Connections held at rest | 76 | about 21 |
+
+- Steady load, before and after: p95 53 ms and 56 ms. The smaller pools cost no latency.
+- Budget from `helm-check.sh`, every app rolling and at its most pods: k3d 86 of 120, k3s 96 of 120.
+- CV line: "Measured each service's database connection use under load and sized the pools from it.
+  A full simultaneous redeploy went from 91 refused connections and crash-looping pods to none, and a
+  CI check now keeps the pools within Postgres's limit."
