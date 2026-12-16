@@ -1,0 +1,15 @@
+# The ACME issuers cert-manager uses for the Ingresses' certificates (the apps' ingress.clusterIssuer
+# names one). HTTP-01 through Traefik: the CA fetches a token from http://<host>/.well-known/
+# acme-challenge/, served by a solver pod cert-manager starts in the namespace for the purpose.
+# No e-mail address: Let's Encrypt no longer needs one, and the account then holds no personal data.
+issuers:
+  - name: letsencrypt-staging
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+  - name: letsencrypt
+    server: https://acme-v02.api.letsencrypt.org/directory
+
+# A test CA's root, base64, for an ACME server whose TLS certificate is not publicly trusted (Pebble).
+caBundle: ""
+
+# The namespace of the apps' Ingresses, where the redirect middleware and the solver's policy live.
+appNamespace: paylink

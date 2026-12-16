@@ -1,0 +1,7 @@
+# The k3s node: Let's Encrypt. Start the apps on letsencrypt-staging (environments/k3s/common.yaml)
+# until a certificate is issued, then move to letsencrypt: staging's limits are generous.
+issuers:
+  - name: letsencrypt-staging
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+  - name: letsencrypt
+    server: https://acme-v02.api.letsencrypt.org/directory

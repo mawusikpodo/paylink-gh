@@ -1,3 +1,0 @@
-# The laptop reaches the gateway on localhost:8080 (k3d maps it to this node port).
-service:
-  nodePort: 30080

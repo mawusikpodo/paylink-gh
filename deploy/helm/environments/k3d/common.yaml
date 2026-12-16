@@ -5,10 +5,18 @@ image:
   tag: local
   pullPolicy: Never
 
+# Public names, as on the node (#127): sslip.io's DNS answers any <name>.127.0.0.1.sslip.io with
+# 127.0.0.1, and k3d maps the laptop's 443 (and 8000, for plain HTTP) to Traefik. So
+# https://api.127.0.0.1.sslip.io is the gateway and https://login.127.0.0.1.sslip.io the login, with
+# certificates from Pebble through the same HTTP-01 flow as Let's Encrypt.
+domain: 127.0.0.1.sslip.io
+ingress:
+  clusterIssuer: pebble
+
 commonEnv:
-  # The issuer is the URL a client sees: the laptop reaches auth-service on localhost:9000 (a
-  # NodePort). Services fetch the keys in-cluster (PAYLINK_AUTH_JWKS_URI) and only compare this name.
-  PAYLINK_AUTH_ISSUER: http://localhost:9000
+  # The issuer is the URL a client sees: the public login name. Services fetch the keys in-cluster
+  # (PAYLINK_AUTH_JWKS_URI) and only compare this name.
+  PAYLINK_AUTH_ISSUER: "https://login.{{ .Values.domain }}"
   PAYLINK_WEB_ORIGIN: http://localhost:5173
 
 # Smaller than ADR 006's budget, to fit beside a desktop: about 5 GB in all. The heap is still
@@ -25,5 +33,5 @@ hpa:
 
 networkPolicy:
   # The node's address on the pod network, where the kubelet's probes come from. k3d-up.sh adds
-  # k3d's Docker network for the apps with a nodePort (gateway, auth, account).
+  # k3d's Docker network for the apps with a nodePort (account-service).
   allowCidrs: [10.42.0.1/32]

@@ -1,0 +1,6 @@
+# Local k3d: one issuer, Pebble, Let's Encrypt's test ACME server, running in the cluster
+# (deploy/k3d/pebble.yaml). The same HTTP-01 flow as Let's Encrypt; k3d-up.sh sets caBundle to
+# Pebble's root.
+issuers:
+  - name: pebble
+    server: https://pebble:14000/dir

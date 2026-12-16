@@ -9,6 +9,11 @@ env:
   ACCOUNT_SERVICE_URL: http://account-service:8081
   TRANSFER_SERVICE_URL: http://transfer-service:8082
   ONBOARDING_SERVICE_URL: http://onboarding-service:8083
+# The public API (#127). Actuator is on the management port, which has no route.
+ingress:
+  enabled: true
+  host: "api.{{ .Values.domain }}"
+  paths: [/]
 hpa:
   enabled: true
 networkPolicy:

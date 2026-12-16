@@ -4,20 +4,26 @@
 #
 #   deploy/scripts/dev-secrets.sh        # once: deploy/.env and the signing key
 #   ./mvnw install -DskipTests && deploy/scripts/build-images.sh   # the images, tagged local
-#   deploy/scripts/k3d-up.sh             # cluster, secrets, data stores, the eight apps
+#   deploy/scripts/k3d-up.sh             # cluster, edge, secrets, data stores, the eight apps
 #   deploy/scripts/k3d-up.sh apps        # again after a rebuild: re-import images, roll the apps
 #   deploy/scripts/k3d-up.sh data        # again after a change to the data chart (backups, #126)
+#   deploy/scripts/k3d-up.sh edge        # again after a change to the edge (cert-manager, #127)
 #   k3d cluster delete paylink           # all of it, volumes included
 #
-# The laptop reaches the gateway on localhost:8080, auth-service on localhost:9000 and
-# account-service on localhost:8081, as with the jars. So the jars and the cluster can't run at the
-# same time, and the docker compose stack is not needed (and better stopped: memory).
+# The laptop reaches the gateway at https://api.127.0.0.1.sslip.io and the login at
+# https://login.127.0.0.1.sslip.io, through Traefik on 443 (plain HTTP on 8000 redirects), with
+# certificates from Pebble. Clients trust them through ~/.kube/paylink-k3d-ca.pem (Pebble's root).
+# account-service's internal API stays on localhost:8081, for the regression suite's setup.
+# The docker compose stack is not needed (and better stopped: memory).
 # kubectl: KUBECONFIG=~/.kube/paylink-k3d. Your ~/.kube/config is not touched.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 eval "$(deploy/scripts/k8s-tools.sh env)"
 
 CLUSTER=paylink
+CERT_MANAGER_VERSION=v1.21.3
+PEBBLE_IMAGE=ghcr.io/letsencrypt/pebble:2.10.3
+LOCAL_CA=${LOCAL_CA:-$HOME/.kube/paylink-k3d-ca.pem}
 K3S_IMAGE=${K3S_IMAGE:-rancher/k3s:v1.37.3-k3s1}   # the same k3s as the node (bootstrap-node.sh)
 export KUBECONFIG=${KUBECONFIG_K3D:-$HOME/.kube/paylink-k3d}
 apps=(auth-service account-service transfer-service onboarding-service notification-service
@@ -40,12 +46,63 @@ cluster() {
     # Ports on 127.0.0.1 only. The kubeconfig goes to its own file, not ~/.kube/config.
     k3d cluster create "$CLUSTER" --image "$K3S_IMAGE" --servers 1 --agents 0 \
       --api-port 127.0.0.1:6550 \
-      -p "127.0.0.1:8080:30080@server:0" -p "127.0.0.1:9000:30900@server:0" -p "127.0.0.1:8081:30081@server:0" \
+      -p "127.0.0.1:443:443@loadbalancer" -p "127.0.0.1:8000:80@loadbalancer" -p "127.0.0.1:8081:30081@server:0" \
       --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
+  fi
+  # A cluster made before #127 lacks the HTTPS ports.
+  if ! docker port "k3d-$CLUSTER-serverlb" 443 > /dev/null 2>&1; then
+    log "Adding ports 443 and 8000 (Traefik)"
+    k3d cluster edit "$CLUSTER" --port-add "127.0.0.1:443:443@loadbalancer" > /dev/null
+    k3d cluster edit "$CLUSTER" --port-add "127.0.0.1:8000:80@loadbalancer" > /dev/null
   fi
   mkdir -p "$(dirname "$KUBECONFIG")"
   (umask 077 && k3d kubeconfig get "$CLUSTER" > "$KUBECONFIG")
   kubectl apply -f "$helm_dir/namespace.yaml" > /dev/null
+}
+
+# The public edge (#127): cert-manager, Pebble as the local ACME CA, the issuer and the redirect.
+edge() {
+  log "Edge: cert-manager $CERT_MANAGER_VERSION, Pebble"
+  helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version "$CERT_MANAGER_VERSION" \
+    -n cert-manager --create-namespace --set crds.enabled=true --wait --timeout 10m > /dev/null
+  kubectl apply -f deploy/k3d/coredns-custom.yaml > /dev/null
+  kubectl -n kube-system rollout restart deploy/coredns > /dev/null
+  kubectl apply -f deploy/k3d/pebble.yaml > /dev/null
+  kubectl -n cert-manager rollout status deploy/pebble --timeout=5m > /dev/null
+  # cert-manager must trust Pebble's own TLS certificate: the root it ships with.
+  local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
+  local c; c=$(docker create "$PEBBLE_IMAGE")
+  docker cp "$c:/test/certs/pebble.minica.pem" "$tmp/minica.pem" > /dev/null; docker rm "$c" > /dev/null
+  helm upgrade --install edge "$helm_dir/paylink-edge" -f "$helm_dir/environments/k3d/edge.yaml" \
+    --set caBundle="$(base64 -w0 < "$tmp/minica.pem")" > /dev/null
+  pebble_restarted
+}
+
+# Pebble keeps its state in memory. Restarted (a cluster stop and start), it no longer knows
+# cert-manager's ACME account, and renewals fail. Then: a new account, new certificates.
+pebble_restarted() {
+  local started account
+  started=$(kubectl -n cert-manager get pod -l app=pebble -o jsonpath='{.items[0].status.startTime}')
+  account=$(kubectl -n cert-manager get secret pebble-account -o jsonpath='{.metadata.creationTimestamp}' 2> /dev/null || true)
+  [[ -n $account && $account < $started ]] || return 0
+  log "Pebble restarted: a new ACME account and new certificates"
+  kubectl -n cert-manager delete secret pebble-account > /dev/null
+  kubectl -n cert-manager rollout restart deploy/cert-manager > /dev/null
+  kubectl -n cert-manager rollout status deploy/cert-manager --timeout=5m > /dev/null
+  # The Ingresses recreate them; the old certificates are from a CA that no longer exists.
+  kubectl -n paylink delete certificates.cert-manager.io --all > /dev/null
+  kubectl -n paylink delete secret -l controller.cert-manager.io/fao=true --ignore-not-found > /dev/null
+}
+
+# Clients trust the apps' certificates through Pebble's root, which Pebble makes when it starts.
+local_ca() {
+  kubectl -n cert-manager port-forward svc/pebble 15000:15000 > /dev/null 2>&1 &
+  local pf=$!
+  for _ in $(seq 1 20); do curl -sk -o "$LOCAL_CA.new" https://127.0.0.1:15000/roots/0 && break; sleep 1; done
+  kill "$pf" 2> /dev/null || true
+  grep -q "BEGIN CERTIFICATE" "$LOCAL_CA.new" || { echo "Could not fetch Pebble's root" >&2; exit 1; }
+  mv "$LOCAL_CA.new" "$LOCAL_CA"
+  log "Local CA: $LOCAL_CA"
 }
 
 # The cluster's secrets, from the same local values as the jars (deploy/.env). On k3s they are
@@ -120,9 +177,10 @@ wait_apps() {
 }
 
 case ${1:-all} in
-  all) start=$(date +%s); cluster; secrets; data; images; install_apps; wait_apps
-       log "Up in $(( $(date +%s) - start )) s. Gateway http://localhost:8080, auth http://localhost:9000" ;;
+  all) start=$(date +%s); cluster; edge; secrets; data; images; install_apps; wait_apps; local_ca
+       log "Up in $(( $(date +%s) - start )) s. Gateway https://api.127.0.0.1.sslip.io, login https://login.127.0.0.1.sslip.io" ;;
   apps) images; install_apps; wait_apps ;;
   data) secrets; data ;;
-  *) echo "usage: $0 [all|apps|data]" >&2; exit 2 ;;
+  edge) cluster; edge; local_ca ;;
+  *) echo "usage: $0 [all|apps|data|edge]" >&2; exit 2 ;;
 esac

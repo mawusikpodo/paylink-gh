@@ -1,3 +1,0 @@
-# The laptop reaches the login and tokens on localhost:9000, the issuer's address.
-service:
-  nodePort: 30900

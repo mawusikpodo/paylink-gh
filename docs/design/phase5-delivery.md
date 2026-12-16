@@ -217,9 +217,9 @@ the bytes CI tested on `main`.
   from Sealed Secrets on k3s (#128), under the same names.
 - **The issuer is the URL the client sees.** Services set `jwk-set-uri` beside `issuer-uri`, so they
   fetch keys in-cluster and only compare the issuer's name.
-  - Locally the issuer is `http://localhost:9000` (a NodePort), so the regression suite and the
-    load tests' locally signed tokens work unchanged.
-  - On k3s it becomes the public name in #127.
+  - In #125 the local issuer was `http://localhost:9000` (a NodePort). Since #127 it is the
+    public login name on both clusters: `https://login.127.0.0.1.sslip.io` locally,
+    `https://login.<domain>` on k3s.
 - **`enableServiceLinks: false`** on every pod. Otherwise the Service `kafka` puts
   `KAFKA_PORT=tcp://10.43…` into every pod's environment, which is exactly the variable Spring reads
   for the port. The same goes for `REDIS_PORT` and `POSTGRES_PORT`.
@@ -292,6 +292,42 @@ the bytes CI tested on `main`.
 - **A new pod's first connections can be refused** for a second or two, until kube-router has
   added the pod to the NetworkPolicy. A short-lived Job meets this every time, so the scripts wait
   for Postgres first.
+
+### Decided while building (#127)
+
+- **Two names, one per public app:** `api.<domain>` (the gateway) and `login.<domain>` (auth-service).
+  The login is a separate origin from the API, which keeps the session cookie and the login form off
+  the API's name. Each environment sets `domain` once; hosts and the issuer derive from it.
+- **The login's routes are an allowlist of exact paths:** the form, the OAuth 2.0 and OpenID
+  Connect endpoints, logout, and `/.well-known/` as a prefix. `/internal` (user management),
+  `/actuator` and `/v3/api-docs` share the port and get no route.
+  - Traefik matches `pathType: Prefix` as a plain string, so `/login` also routed `/loginx`.
+    Hence `Exact`. Found by probing, before any route went public.
+- **The HTTPS redirect is per route** (a Traefik middleware on each Ingress), not on the whole
+  port-80 entrypoint. cert-manager's HTTP-01 challenge routes must answer on plain HTTP.
+- **HTTP-01, not DNS-01:** it needs no DNS provider's API key in the cluster, and the node already
+  has port 80 open (#124). The cost is no wildcard certificate, which two names don't need.
+- **The k3d cluster gets certificates the same way as the node.** Pebble, Let's Encrypt's test
+  CA, runs in the cluster, so cert-manager, the challenge pods under the `restricted` policy, the
+  NetworkPolicy that lets Traefik reach them, and the redirect leaving challenges alone are all
+  tested before the node exists. A self-signed issuer would have tested none of that.
+  - sslip.io names resolve to 127.0.0.1, so the laptop reaches Traefik on 443. Inside the
+    cluster 127.0.0.1 is the pod itself, so a CoreDNS rewrite (local only) sends those names to
+    Traefik. Without it, cert-manager's own check of the challenge URL was refused.
+  - Pebble's certificates last 15 minutes, so local renewal happens every 10 minutes and is
+    seen working. Pebble forgets everything when it restarts; `k3d-up.sh edge` detects that and
+    starts a new ACME account.
+- **On the node: a free name on the Public Suffix List** (DuckDNS, deSEC) or a domain of our own.
+  Not sslip.io: it isn't on the list, so every user shares one weekly Let's Encrypt limit.
+  Staging first, then production.
+- **auth-service sees HTTPS behind Traefik without any setting.** On Kubernetes, Spring Boot trusts
+  `X-Forwarded-*` from private addresses, so its redirects say `https://`. Traefik replaces those
+  headers on requests from outside, so a client can't forge them.
+- **Found while testing:** after a pod becomes ready, Traefik keeps sending some requests to the
+  old one for about 1.5 s. The preStop pause (#125) covers that: rolling the gateway through Traefik
+  dropped 0 of 2,640 requests. But the login form's session lives in one pod's memory. A login in
+  progress during an auth-service rollout fails and has to be retried. The regression suite now
+  waits for the old pod to go. Sessions in Redis would fix it for users; that is a separate story.
 
 ## Order of work
 

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: paylink-edge
+description: PayLink's public edge per environment, the certificate issuers and Traefik's HTTPS redirect (#127)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

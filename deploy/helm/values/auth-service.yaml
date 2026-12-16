@@ -16,6 +16,23 @@ secretEnv:
   # An ADMIN created at start-up if it does not exist (the regression suite's, locally).
   PAYLINK_ADMIN_USERNAME: {secret: paylink-auth-admin, key: username, optional: true}
   PAYLINK_ADMIN_PASSWORD: {secret: paylink-auth-admin, key: password, optional: true}
+# The login, public (#127). Only what a browser, an app or a partner needs: the login form, the
+# OAuth 2.0 and OpenID Connect endpoints, logout. Not /internal (user management, called by
+# onboarding-service), /actuator or /v3/api-docs, which share the port.
+ingress:
+  enabled: true
+  host: "login.{{ .Values.domain }}"
+  paths: [/.well-known/]   # the OpenID and OAuth 2.0 metadata
+  exactPaths:
+    - /login
+    - /logout
+    - /oauth2/authorize
+    - /oauth2/token
+    - /oauth2/jwks
+    - /oauth2/revoke
+    - /userinfo
+    - /connect/logout
+    - /default-ui.css      # the login page's stylesheet
 secretFiles:
   - secret: paylink-auth-signing-key
     mountPath: /secrets/signing-key

@@ -1,0 +1,53 @@
+# Local k3d only (#127): Pebble, Let's Encrypt's ACME test server, so that cert-manager gets
+# certificates through the same HTTP-01 flow as on the node. In the cert-manager namespace: Pebble's
+# TLS certificate is for the name "pebble", which cert-manager resolves there. Pebble validates
+# through the cluster's DNS, where coredns-custom.yaml sends *.127.0.0.1.sslip.io to Traefik.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pebble-config
+  namespace: cert-manager
+data:
+  pebble-config.json: |
+    {"pebble": {
+      "listenAddress": "0.0.0.0:14000",
+      "managementListenAddress": "0.0.0.0:15000",
+      "certificate": "test/certs/localhost/cert.pem",
+      "privateKey": "test/certs/localhost/key.pem",
+      "httpPort": 80,
+      "tlsPort": 443,
+      "ocspResponderURL": "",
+      "externalAccountBindingRequired": false,
+      "retryAfter": {"authz": 3, "order": 5},
+      "keyAlgorithm": "ecdsa",
+      "profiles": {"default": {"description": "15 minutes: cert-manager renews within the hour", "validityPeriod": 900}}
+    }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pebble
+  namespace: cert-manager
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pebble}}
+  template:
+    metadata: {labels: {app: pebble}}
+    spec:
+      containers:
+        - name: pebble
+          image: ghcr.io/letsencrypt/pebble:2.10.3
+          args: [-config, /config/pebble-config.json]
+          env:
+            - {name: PEBBLE_VA_NOSLEEP, value: "1"}
+            - {name: PEBBLE_WFE_NONCEREJECT, value: "0"}
+          ports: [{containerPort: 14000}, {containerPort: 15000}]
+          volumeMounts: [{name: config, mountPath: /config}]
+      volumes: [{name: config, configMap: {name: pebble-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pebble, namespace: cert-manager}
+spec:
+  selector: {app: pebble}
+  ports: [{name: acme, port: 14000}, {name: management, port: 15000}]

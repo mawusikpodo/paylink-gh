@@ -409,6 +409,20 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-16: #127, public HTTPS, built and tested on k3d.
+  - Ingresses for api-gateway (`api.<domain>`) and auth-service (`login.<domain>`) only. The login's
+    routes are an allowlist of exact paths, so `/internal`, `/actuator` and `/v3/api-docs` are 404.
+  - New `paylink-edge` chart: the ACME ClusterIssuers, the HTTPS redirect middleware, and a
+    NetworkPolicy for the challenge pods.
+  - Locally: cert-manager v1.21.3 and Pebble (Let's Encrypt's test CA), with 15-minute certificates,
+    so issuance and renewal are seen working. The issuer is now `https://login.127.0.0.1.sslip.io`.
+    The regression suite and `load/rollout.sh` go through HTTPS. `k3d-up.sh edge` recovers after a
+    cluster restart.
+  - `deploy/scripts/login-check.sh` does the PKCE login from outside, with no browser.
+  - `docs/deploy.md` section 3 covers the node: a DuckDNS or deSEC name, then Let's Encrypt staging,
+    then production.
+  - Found: a login in progress fails if auth-service rolls, because sessions are in memory.
+  - Running it on the node waits for #124.
 - 2026-12-16: #126, backups.
   - A nightly CronJob in `paylink-data` dumps every database. Each dump comes with a fingerprint
     taken in its own snapshot: rows per table, plus every balance for `account_db`.
@@ -470,6 +484,10 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       transfer-service reads `TRANSFER_SERVICE_CLIENT_SECRET` from `deploy/.env`. Customer tokens come
       from the PKCE login, so a curl smoke test needs the web app (Phase 8) or an `ADMIN` login
 - [ ] Every PR names its stories with `Closes #…` (retro action)
+- [ ] Local cluster (#127): the gateway and the login moved from localhost:8080 and :9000 to
+      https://api.127.0.0.1.sslip.io and https://login.127.0.0.1.sslip.io. Run `deploy/scripts/k3d-up.sh`
+      (adds ports 443 and 8000 to the existing cluster), then `k3d-up.sh edge` after each
+      `k3d cluster start`. Trust `~/.kube/paylink-k3d-ca.pem` in Postman or the browser
 
 ## Open decisions
 

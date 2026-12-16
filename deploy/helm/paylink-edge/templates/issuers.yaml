@@ -1,0 +1,20 @@
+{{- range .Values.issuers }}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .name }}
+spec:
+  acme:
+    server: {{ .server }}
+    {{- with $.Values.caBundle }}
+    caBundle: {{ . }}
+    {{- end }}
+    # The ACME account's key, made by cert-manager on first use.
+    privateKeySecretRef:
+      name: {{ .name }}-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+{{- end }}

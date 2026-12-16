@@ -1,0 +1,4 @@
+[12:14:39] Run ro1216121436: 20 customers for 2m; rolling: api-gateway
+[12:15:09] rollout restart api-gateway
+[12:15:16]   api-gateway rolled
+requests: 2640, dropped: 0, rate-limited: 0, p95: 83 ms, max: 458 ms

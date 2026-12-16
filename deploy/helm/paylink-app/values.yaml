@@ -68,6 +68,23 @@ hpa:
   maxReplicas: 2
   cpuUtilization: 75
 
+# The environment's public domain (#127). Hosts and env values may use it as {{ .Values.domain }}.
+domain: ""
+
+# A public route through Traefik, with a certificate from cert-manager (#127). Only api-gateway and
+# auth-service have one (ADR 006). Paths are an allowlist: anything else on the app's port, such
+# as auth-service's /internal API and /actuator, is not reachable from outside.
+ingress:
+  enabled: false
+  host: ""            # may use {{ .Values.domain }}
+  # Traefik matches pathType Prefix as a plain string: /login would also route /loginx. So single
+  # endpoints go in exactPaths.
+  paths: [/]          # pathType Prefix
+  exactPaths: []      # pathType Exact
+  clusterIssuer: ""   # set per environment: Let's Encrypt on k3s, Pebble on k3d
+  # Traefik middlewares, as <namespace>-<name>@kubernetescrd (the HTTPS redirect, from paylink-edge).
+  middlewares: [paylink-redirect-https@kubernetescrd]
+
 service:
   # Set to reach the app on the node's port (local k3d only; on k3s, ingress does it, #127).
   nodePort: null
