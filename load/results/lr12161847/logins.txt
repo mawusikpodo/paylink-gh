@@ -1,0 +1,380 @@
+18:47:27 OK 5.42 
+18:47:28 OK 0.27 
+18:47:28 OK 0.29 
+18:47:28 OK 0.30 
+18:47:29 OK 0.31 
+18:47:29 OK 0.30 
+18:47:29 OK 0.28 
+18:47:29 OK 0.29 
+18:47:30 OK 0.26 
+18:47:30 OK 0.35 
+18:47:30 OK 0.26 
+18:47:31 OK 0.27 
+18:47:31 OK 0.26 
+18:47:31 OK 0.27 
+18:47:31 OK 0.27 
+18:47:32 OK 0.29 
+18:47:32 OK 0.27 
+18:47:32 OK 0.26 
+18:47:32 OK 0.25 
+18:47:33 OK 0.25 
+18:47:33 OK 0.28 
+18:47:33 OK 0.35 
+18:47:34 OK 0.29 
+18:47:34 OK 0.29 
+18:47:34 OK 0.30 
+18:47:34 OK 0.26 
+18:47:35 OK 0.29 
+18:47:35 OK 0.30 
+18:47:35 OK 0.28 
+18:47:36 OK 0.26 
+18:47:36 OK 0.28 
+18:47:36 OK 0.27 
+18:47:36 OK 0.29 
+18:47:37 OK 0.29 
+18:47:37 OK 0.27 
+18:47:37 OK 0.27 
+18:47:38 OK 0.27 
+18:47:38 OK 0.28 
+18:47:38 OK 0.30 
+18:47:38 OK 0.28 
+18:47:39 OK 0.32 
+18:47:39 OK 0.44 
+18:47:40 OK 0.45 
+18:47:40 OK 0.46 
+18:47:41 OK 0.40 
+18:47:41 OK 0.40 
+18:47:41 OK 0.48 
+18:47:42 OK 0.40 
+18:47:42 OK 0.40 
+18:47:43 OK 0.39 
+18:47:43 OK 0.45 
+18:47:44 OK 0.49 
+18:47:44 OK 0.40 
+18:47:44 OK 0.43 
+18:47:45 OK 0.30 
+18:47:45 OK 0.28 
+18:47:45 OK 0.29 
+18:47:46 OK 0.29 
+18:47:46 OK 0.29 
+18:47:46 OK 0.35 
+18:47:47 OK 0.27 
+18:47:47 OK 0.28 
+18:47:47 OK 0.28 
+18:47:47 OK 0.29 
+18:47:48 FAIL 0.28 FAILED: expected a redirect to http://localhost:5173/callback, got 'https://login.127.0.0.1.sslip.io/login'
+18:47:48 FAIL 0.18 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:48 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:48 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:48 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:48 FAIL 0.11 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:48 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:49 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:49 FAIL 0.15 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:49 FAIL 0.18 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:49 FAIL 0.21 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:49 FAIL 0.20 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:50 FAIL 0.16 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:47:50 OK 0.62 
+18:47:51 OK 0.37 
+18:47:51 OK 0.38 
+18:47:51 OK 0.36 
+18:47:52 OK 0.31 
+18:47:52 OK 0.34 
+18:47:52 OK 0.31 
+18:47:53 OK 0.35 
+18:47:53 OK 0.33 
+18:47:53 OK 0.30 
+18:47:54 OK 0.31 
+18:47:54 OK 0.38 
+18:47:54 OK 0.35 
+18:47:55 OK 0.28 
+18:47:55 OK 0.30 
+18:47:55 OK 0.33 
+18:47:56 OK 0.31 
+18:47:56 OK 0.30 
+18:47:56 OK 0.32 
+18:47:56 OK 0.30 
+18:47:57 OK 0.31 
+18:47:57 OK 0.39 
+18:47:58 OK 0.37 
+18:47:58 OK 0.37 
+18:47:58 OK 0.32 
+18:47:59 OK 0.30 
+18:47:59 OK 0.33 
+18:47:59 OK 0.33 
+18:47:59 OK 0.30 
+18:48:00 OK 0.29 
+18:48:00 OK 0.30 
+18:48:00 OK 0.32 
+18:48:01 OK 0.30 
+18:48:01 OK 0.28 
+18:48:01 OK 0.29 
+18:48:02 OK 0.28 
+18:48:02 OK 0.31 
+18:48:02 OK 0.36 
+18:48:03 OK 0.31 
+18:48:03 OK 0.30 
+18:48:03 OK 0.31 
+18:48:04 OK 0.36 
+18:48:04 OK 0.40 
+18:48:04 OK 0.43 
+18:48:05 OK 0.39 
+18:48:05 OK 0.39 
+18:48:06 OK 0.37 
+18:48:06 OK 0.32 
+18:48:06 OK 0.30 
+18:48:06 OK 0.29 
+18:48:07 OK 0.35 
+18:48:07 OK 0.33 
+18:48:07 OK 0.31 
+18:48:08 OK 0.28 
+18:48:08 OK 0.27 
+18:48:08 OK 0.28 
+18:48:09 OK 0.31 
+18:48:09 OK 0.29 
+18:48:09 OK 0.30 
+18:48:09 OK 0.29 
+18:48:10 OK 0.32 
+18:48:10 OK 0.30 
+18:48:10 OK 0.38 
+18:48:11 OK 0.28 
+18:48:11 OK 0.28 
+18:48:11 OK 0.28 
+18:48:12 OK 0.31 
+18:48:12 OK 0.36 
+18:48:12 OK 0.28 
+18:48:13 OK 0.29 
+18:48:13 OK 0.30 
+18:48:13 OK 0.35 
+18:48:14 OK 0.31 
+18:48:14 OK 0.28 
+18:48:14 OK 0.30 
+18:48:14 OK 0.35 
+18:48:15 OK 0.34 
+18:48:15 OK 0.44 
+18:48:16 OK 0.40 
+18:48:16 OK 0.42 
+18:48:17 OK 0.53 
+18:48:17 OK 0.49 
+18:48:18 OK 0.50 
+18:48:18 OK 0.48 
+18:48:19 OK 0.57 
+18:48:19 OK 0.65 
+18:48:20 OK 0.54 
+18:48:20 OK 0.43 
+18:48:21 OK 0.45 
+18:48:21 OK 0.48 
+18:48:22 OK 0.46 
+18:48:22 OK 0.40 
+18:48:23 OK 0.39 
+18:48:23 OK 0.39 
+18:48:23 OK 0.31 
+18:48:24 OK 0.29 
+18:48:24 OK 0.29 
+18:48:24 OK 0.28 
+18:48:24 OK 0.30 
+18:48:25 OK 0.35 
+18:48:25 FAIL 0.17 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:25 FAIL 0.16 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:25 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:25 FAIL 0.15 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.17 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.11 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:26 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:27 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:27 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:48:27 OK 0.59 
+18:48:28 OK 0.38 
+18:48:28 OK 0.34 
+18:48:28 OK 0.32 
+18:48:29 OK 0.32 
+18:48:29 OK 0.33 
+18:48:29 OK 0.36 
+18:48:30 OK 0.30 
+18:48:30 OK 0.32 
+18:48:30 OK 0.33 
+18:48:31 OK 0.34 
+18:48:31 OK 0.35 
+18:48:31 OK 0.31 
+18:48:32 OK 0.31 
+18:48:32 OK 0.31 
+18:48:32 OK 0.33 
+18:48:33 OK 0.36 
+18:48:33 OK 0.31 
+18:48:33 OK 0.30 
+18:48:34 OK 0.33 
+18:48:34 OK 0.42 
+18:48:34 OK 0.40 
+18:48:35 OK 0.39 
+18:48:35 OK 0.38 
+18:48:36 OK 0.35 
+18:48:36 OK 0.37 
+18:48:36 OK 0.34 
+18:48:37 OK 0.30 
+18:48:37 OK 0.29 
+18:48:37 OK 0.31 
+18:48:38 OK 0.35 
+18:48:38 OK 0.29 
+18:48:38 OK 0.31 
+18:48:38 OK 0.29 
+18:48:39 OK 0.32 
+18:48:39 OK 0.35 
+18:48:39 OK 0.31 
+18:48:40 OK 0.31 
+18:48:40 OK 0.33 
+18:48:40 OK 0.31 
+18:48:41 OK 0.35 
+18:48:41 OK 0.29 
+18:48:41 OK 0.28 
+18:48:42 OK 0.29 
+18:48:42 OK 0.33 
+18:48:42 OK 0.36 
+18:48:43 OK 0.28 
+18:48:43 OK 0.29 
+18:48:43 OK 0.28 
+18:48:44 OK 0.33 
+18:48:44 OK 0.33 
+18:48:44 OK 0.30 
+18:48:44 OK 0.28 
+18:48:45 OK 0.29 
+18:48:45 OK 0.31 
+18:48:45 OK 0.31 
+18:48:46 OK 0.31 
+18:48:46 OK 0.30 
+18:48:46 OK 0.30 
+18:48:47 OK 0.30 
+18:48:47 OK 0.36 
+18:48:47 OK 0.28 
+18:48:48 OK 0.30 
+18:48:48 OK 0.30 
+18:48:48 OK 0.29 
+18:48:48 OK 0.36 
+18:48:49 OK 0.42 
+18:48:49 OK 0.38 
+18:48:50 OK 0.40 
+18:48:50 OK 0.39 
+18:48:50 OK 0.30 
+18:48:51 OK 0.34 
+18:48:51 OK 0.31 
+18:48:51 OK 0.29 
+18:48:52 OK 0.38 
+18:48:52 OK 0.46 
+18:48:53 OK 0.41 
+18:48:53 OK 0.51 
+18:48:54 OK 0.53 
+18:48:54 OK 0.48 
+18:48:55 OK 0.49 
+18:48:55 OK 0.51 
+18:48:56 OK 0.50 
+18:48:56 OK 0.57 
+18:48:57 OK 0.59 
+18:48:57 OK 0.47 
+18:48:58 OK 0.43 
+18:48:58 OK 0.46 
+18:48:59 OK 0.44 
+18:48:59 OK 0.38 
+18:48:59 OK 0.36 
+18:49:00 OK 0.35 
+18:49:00 OK 0.28 
+18:49:00 OK 0.28 
+18:49:01 OK 0.27 
+18:49:01 OK 0.28 
+18:49:01 OK 0.31 
+18:49:01 OK 0.30 
+18:49:02 OK 0.29 
+18:49:02 OK 0.43 
+18:49:02 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:02 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.16 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.14 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.15 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:03 FAIL 0.12 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:04 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:04 FAIL 0.13 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:04 FAIL 0.15 FAILED: login sent us to '' (wrong password, or the session was lost)
+18:49:04 FAIL 0.34 FAILED: login sent us to 'https://login.127.0.0.1.sslip.io/' (wrong password, or the session was lost)
+18:49:05 OK 0.49 
+18:49:05 OK 0.39 
+18:49:05 OK 0.34 
+18:49:06 OK 0.35 
+18:49:06 OK 0.37 
+18:49:06 OK 0.33 
+18:49:07 OK 0.32 
+18:49:07 OK 0.32 
+18:49:07 OK 0.31 
+18:49:08 OK 0.32 
+18:49:08 OK 0.34 
+18:49:08 OK 0.30 
+18:49:09 OK 0.31 
+18:49:09 OK 0.33 
+18:49:09 OK 0.35 
+18:49:10 OK 0.32 
+18:49:10 OK 0.33 
+18:49:10 OK 0.31 
+18:49:11 OK 0.37 
+18:49:11 OK 0.39 
+18:49:11 OK 0.31 
+18:49:12 OK 0.30 
+18:49:12 OK 0.34 
+18:49:12 OK 0.36 
+18:49:13 OK 0.39 
+18:49:13 OK 0.31 
+18:49:14 OK 0.30 
+18:49:14 OK 0.31 
+18:49:14 OK 0.34 
+18:49:14 OK 0.32 
+18:49:15 OK 0.29 
+18:49:15 OK 0.33 
+18:49:15 OK 0.29 
+18:49:16 OK 0.28 
+18:49:16 OK 0.32 
+18:49:16 OK 0.32 
+18:49:17 OK 0.32 
+18:49:17 OK 0.31 
+18:49:17 OK 0.31 
+18:49:18 OK 0.33 
+18:49:18 OK 0.31 
+18:49:18 OK 0.30 
+18:49:19 OK 0.29 
+18:49:19 OK 0.37 
+18:49:19 OK 0.38 
+18:49:20 OK 0.38 
+18:49:20 OK 0.38 
+18:49:20 OK 0.31 
+18:49:21 OK 0.31 
+18:49:21 OK 0.28 
+18:49:21 OK 0.30 
+18:49:22 OK 0.28 
+18:49:22 OK 0.29 
+18:49:22 OK 0.30 
+18:49:22 OK 0.30 
+18:49:23 OK 0.28 
+18:49:23 OK 0.29 
+18:49:23 OK 0.29 
+18:49:24 OK 0.29 
+18:49:24 OK 0.30 
+18:49:24 OK 0.28 
+18:49:24 OK 0.29 
+18:49:25 OK 0.28 
+18:49:25 OK 0.29 
+18:49:25 OK 0.30 
+18:49:26 OK 0.31 
+18:49:26 OK 0.30 
+18:49:26 OK 0.30 
+18:49:27 OK 0.29 
+18:49:27 OK 0.29 
+18:49:27 OK 0.31 
+18:49:27 OK 0.29 
+18:49:28 OK 0.29 
+18:49:28 OK 0.28 
+18:49:28 OK 0.28 
+18:49:29 OK 0.28 

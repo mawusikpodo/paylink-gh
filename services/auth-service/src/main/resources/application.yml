@@ -1,6 +1,10 @@
 server:
   port: ${SERVER_PORT:9000}
   address: ${SERVER_ADDRESS:127.0.0.1}
+  servlet:
+    session:
+      # #147: a login session lasts 15 minutes without a request (docs/design/login-sessions.md).
+      timeout: 15m
 
 spring:
   application:
@@ -13,6 +17,21 @@ spring:
     username: ${DB_USER:paylink}
     # Local development default, matching deploy/docker-compose.yml. Real environments set DB_PASSWORD.
     password: ${DB_PASSWORD:paylink-dev}
+  # #147: the login's HTTP sessions live in Redis, so any auth-service pod can finish a login another
+  # started. On the cluster auth-service logs in as its own Redis user, limited to these keys.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      # A login waits at most this long on Redis before it gets a 503.
+      connect-timeout: 1s
+      timeout: 1s
+  session:
+    data:
+      redis:
+        namespace: paylink:auth:session
   security:
     oauth2:
       authorizationserver:
@@ -24,6 +43,11 @@ management:
     web:
       exposure:
         include: health,info
+  # Redis holds only the logins in progress: an outage costs those (503), not the token endpoint, so
+  # it is not part of auth-service's health (#147).
+  health:
+    redis:
+      enabled: false
 
 paylink:
   auth:

@@ -44,8 +44,9 @@ spec:
       containers:
         - name: redis
           image: {{ $v.image }}
-          # As in compose: an append-only file, so rate-limit buckets survive a restart.
-          args: [redis-server, --appendonly, "yes", --dir, /data]
+          # As in compose: an append-only file, so rate-limit buckets and logins survive a restart.
+          args: [redis-server, --appendonly, "yes", --dir, /data
+                 {{- if $v.aclSecret }}, --aclfile, /etc/redis/users.acl{{ end }}]
           ports:
             - name: redis
               containerPort: 6379
@@ -62,6 +63,17 @@ spec:
             readOnlyRootFilesystem: true
           volumeMounts:
             - {name: data, mountPath: /data}
+            {{- if $v.aclSecret }}
+            - {name: users, mountPath: /etc/redis, readOnly: true}
+            {{- end }}
+      {{- if $v.aclSecret }}
+      volumes:
+        - name: users
+          secret:
+            secretName: {{ $v.aclSecret }}
+            items: [{key: users.acl, path: users.acl}]
+            defaultMode: 0440
+      {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -73,4 +85,4 @@ spec:
         resources:
           requests:
             storage: {{ $v.storage }}
-{{ include "data.networkPolicy" (dict "name" "redis" "port" 6379 "root" . "from" (list "api-gateway")) }}
+{{ include "data.networkPolicy" (dict "name" "redis" "port" 6379 "root" . "from" (list "api-gateway" "auth-service")) }}

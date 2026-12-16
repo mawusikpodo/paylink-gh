@@ -20,6 +20,9 @@ postgres:
 redis:
   image: redis:7.4-alpine
   storage: 1Gi
+  # #147: the Secret whose users.acl Redis loads (deploy/redis/users.acl.template): each app has its
+  # own user and keys, and nothing gets past PING without one. Empty: no users, anyone may do anything.
+  aclSecret: paylink-redis
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 192Mi}
