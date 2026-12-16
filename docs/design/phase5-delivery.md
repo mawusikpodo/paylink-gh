@@ -253,6 +253,46 @@ the bytes CI tested on `main`.
   GHCR images. `helm-check.sh` renders the k3s environment in CI, but installing it waits for
   the Oracle node (#124).
 
+### Decided while building (#126)
+
+- **The data stores were already on volumes (#125).** #126 adds the backup and the restore.
+- **`pg_dump` per database, nightly, from a CronJob in the data chart.** Each dump runs inside a
+  transaction that exports its snapshot. `pg_dump --snapshot` reads that snapshot, and the same
+  transaction records a fingerprint: exact row counts per table and, for `account_db`, a hash of
+  every balance. A restore recomputes the fingerprint and must match exactly.
+  - Proven under load: a backup taken while 40 customers sent transfers (and while three services
+    rolled) restored with a matching fingerprint.
+- **The books are checked after a restore, not just the rows:**
+  - every balance equals its credits minus its debits;
+  - every balance equals its last entry's `balance_after`;
+  - all balances sum to zero.
+
+  These are the same rules account-service's nightly reconciliation checks. The live data passes
+  them; so does every restore.
+- **Encrypted before upload, with rclone's crypt.** The provider stores ciphertext; each block is
+  authenticated, so a changed byte fails the restore ("failed to authenticate decrypted block").
+  That was tested by altering a stored dump. File names stay readable (dates and database names).
+  - The passphrase is the weak point: it lives in the cluster the backups must outlive, so the
+    runbook makes keeping a copy outside a step.
+- **rclone for the S3 side.** One small, official image speaks Oracle's S3-compatible API, encrypts,
+  verifies uploads (`cryptcheck`) and deletes by age. Locally, `rclone serve s3` is the bucket, so
+  the whole path is tested on k3d with no cloud account, and with no second product to run.
+- **Retention in the job, not a bucket lifecycle rule:** `rclone delete --min-age 14d` after each
+  upload. It works the same on any S3, and was tested by backdating a backup 15 days.
+- **The backup's Oracle user can only write objects in its one bucket.** So the job never creates
+  the bucket: it is made once in the console, and rclone is told not to check for it.
+- **The restore is a script that starts a Job** (`deploy/scripts/restore.sh`) with the backup's
+  scripts and network label.
+  - It drills into `<db>_restore` beside the live data by default.
+  - `--replace` needs the owning app scaled to 0 and the database name typed back.
+- **Found while measuring:** `ledger_entry` has no index on `account_id`, which
+  `LedgerEntryRepository.findByAccountId` (paged history) uses. At 2 million entries, a query by
+  account scans the table. The ledger checks avoid it with one sorted pass. The index itself is
+  account-service's change, not this story's.
+- **A new pod's first connections can be refused** for a second or two, until kube-router has
+  added the pod to the NetworkPolicy. A short-lived Job meets this every time, so the scripts wait
+  for Postgres first.
+
 ## Order of work
 
 1. #120: this note and ADR 006.

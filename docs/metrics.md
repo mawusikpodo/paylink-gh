@@ -203,3 +203,26 @@ were rolled one after another during the run. Results are in `load/results/ro*`.
 - CV line: "Packaged eight Spring Boot services as Helm charts with zero-downtime rolling deploys:
   0 of 10,570 requests dropped across three deploys under load, against 40 dropped without the
   pre-stop drain."
+
+## Phase 5: backups and a practised restore (#126)
+
+On the local k3d cluster (`deploy/scripts/restore.sh`, `docs/runbooks/restore.md`). To time it at a
+size that means something, `account_db` was given synthetic volume. That was 20,000 wallets, each
+credited 50 times from the funding account, as balanced double-entry pairs: 2,006,720 ledger
+entries, 391 MB.
+
+| What | Result |
+| --- | --- |
+| Nightly backup job, 7 databases | 15 s; `account_db` dump 41.6 MB (3 s), the rest under 2 MB together |
+| Restore drill of all 7 databases | **15 s** pod start to finish; `account_db` 6 s; total restore 9 s |
+| Checks after restore | sha256 of every dump; fingerprints match (20,125 balances, row counts of 25 tables); ledger checks 3/3 |
+| Backup taken during load (40 customers sending transfers, three services rolling) | restored with a matching fingerprint, ledger checks pass. The snapshot holds |
+| One byte changed in a stored, encrypted dump | restore refused: "failed to authenticate decrypted block". Nothing changed |
+| Retention | a backup backdated 15 days was deleted by the next run; 4 recent ones kept |
+| What leaves the cluster | ciphertext only: no stored file begins with `pg_dump`'s `PGDMP` header |
+
+- With real data only (125 accounts, 6,720 entries) the same drill took 10 s.
+- The node's numbers will differ (2 OCPUs, real data); measure again there (#124).
+- CV line: "Built encrypted nightly Postgres backups with a verified restore: every restore is
+  checked against a fingerprint taken in pg_dump's own snapshot, and the ledger is proven
+  balanced. 2 million ledger entries restored and verified in 15 seconds."

@@ -142,3 +142,61 @@ Two things this caught:
   (`sudo ufw status numbered`, `sudo ufw delete <n>`).
 - **Rebuild from nothing.** Terminate the instance, including its boot volume, then repeat 1.2 to
   1.4. Data on the node is lost; restoring it is #126's runbook.
+
+## 2. Backups (#126)
+
+Every night the `postgres-backup` CronJob dumps every database, encrypts the dumps, uploads them to
+an Oracle Object Storage bucket and deletes those older than 14 days. Restoring, and checking a
+backup restores, is [`docs/runbooks/restore.md`](runbooks/restore.md). The free allowance is 20 GB;
+a night's backup is a few MB now.
+
+### 2.1 Bucket and keys (console)
+
+Give the backup a user of its own that can write objects in one bucket and do nothing else. A key
+leaked from the cluster then reaches only ciphertext in that bucket.
+
+1. **Bucket:** Storage, Buckets, Create bucket. Name `paylink-backups`, Standard tier, private
+   (the default). Note the **namespace** on the bucket's page.
+2. **Group and policy:** Identity, Domains, Default domain, Groups, Create group `paylink-backup`.
+   Then Identity, Policies, Create policy in the root compartment (or the bucket's):
+   ```text
+   Allow group paylink-backup to read buckets in tenancy
+   Allow group paylink-backup to manage objects in tenancy where target.bucket.name = 'paylink-backups'
+   ```
+3. **User:** create `paylink-backup` with no console password, and add it to the group. On its
+   page, Customer secret keys, Generate secret key. Copy the secret now: it is shown once. The
+   access key is listed beside it.
+4. **Endpoint** (S3-compatible): `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`,
+   with the region's identifier (e.g. `uk-london-1`).
+
+### 2.2 The cluster's Secrets
+
+Until #128 seals them into Git, create them by hand with `KUBECONFIG=~/.kube/paylink-k3s`. The
+values go in through files, so they stay out of your shell history and the process list:
+
+```bash
+umask 077; d=$(mktemp -d)
+cat > "$d/store" <<'VALUES'
+endpoint=https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
+region=<region>
+bucket=paylink-backups
+access-key-id=<access key>
+secret-access-key=<secret key>
+VALUES
+printf 'passphrase=%s\nsalt=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$d/crypt"
+kubectl -n paylink create secret generic paylink-backup-store --from-env-file="$d/store"
+kubectl -n paylink create secret generic paylink-backup-crypt --from-env-file="$d/crypt"
+cat "$d/crypt"      # copy into your password manager now: without it no backup can be read
+shred -u "$d"/*; rmdir "$d"
+```
+
+### 2.3 Checks
+
+```bash
+kubectl -n paylink create job backup-now --from=cronjob/postgres-backup
+kubectl -n paylink logs job/backup-now -c upload     # "Uploaded ... (encrypted)", then what is kept
+deploy/scripts/restore.sh latest all                 # the drill: ends with RESTORE OK
+```
+
+In the console the bucket shows `paylink/<stamp>/<db>.dump.bin` files. They are ciphertext; only
+the names are readable.

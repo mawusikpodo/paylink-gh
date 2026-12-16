@@ -43,3 +43,18 @@ spec:
     {{- end }}
 {{- end }}
 {{- end -}}
+
+{{- /* The backup's bucket, keys and passphrase, for upload.sh and fetch.sh (rclone-env.sh). */ -}}
+{{- define "data.backupEnv" -}}
+{{- $b := .Values.backup -}}
+- name: BACKUP_RETENTION_DAYS
+  value: {{ $b.retentionDays | quote }}
+{{- range $var, $key := dict "BACKUP_ENDPOINT" "endpoint" "BACKUP_REGION" "region" "BACKUP_BUCKET" "bucket" "BACKUP_ACCESS_KEY_ID" "access-key-id" "BACKUP_SECRET_ACCESS_KEY" "secret-access-key" }}
+- name: {{ $var }}
+  valueFrom: {secretKeyRef: {name: {{ $b.storeSecret }}, key: {{ $key }}}}
+{{- end }}
+{{- range $var, $key := dict "BACKUP_PASSPHRASE" "passphrase" "BACKUP_SALT" "salt" }}
+- name: {{ $var }}
+  valueFrom: {secretKeyRef: {name: {{ $b.cryptSecret }}, key: {{ $key }}}}
+{{- end }}
+{{- end -}}

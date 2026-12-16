@@ -6,6 +6,7 @@
 #   ./mvnw install -DskipTests && deploy/scripts/build-images.sh   # the images, tagged local
 #   deploy/scripts/k3d-up.sh             # cluster, secrets, data stores, the eight apps
 #   deploy/scripts/k3d-up.sh apps        # again after a rebuild: re-import images, roll the apps
+#   deploy/scripts/k3d-up.sh data        # again after a change to the data chart (backups, #126)
 #   k3d cluster delete paylink           # all of it, volumes included
 #
 # The laptop reaches the gateway on localhost:8080, auth-service on localhost:9000 and
@@ -65,6 +66,16 @@ secrets() {
   apply paylink-momo-webhook --from-env-file="$tmp/momo"
   apply paylink-onboarding-otp --from-env-file="$tmp/otp"
   apply paylink-auth-signing-key --from-file=auth-signing-key.pem=deploy/secrets/auth-signing-key.pem
+  # The backups' bucket (the in-cluster store) and their encryption keys (#126): random, and made
+  # once. A new passphrase would leave the existing backups unreadable.
+  if ! kubectl -n paylink get secret paylink-backup-crypt > /dev/null 2>&1; then
+    (umask 077
+     printf 'endpoint=http://backup-store:8080\nregion=local\nbucket=paylink-backups\naccess-key-id=%s\nsecret-access-key=%s\n' \
+       "$(openssl rand -hex 12)" "$(openssl rand -hex 24)" > "$tmp/store"
+     printf 'passphrase=%s\nsalt=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$tmp/crypt")
+    apply paylink-backup-store --from-env-file="$tmp/store"
+    apply paylink-backup-crypt --from-env-file="$tmp/crypt"
+  fi
 }
 
 data() {
@@ -112,5 +123,6 @@ case ${1:-all} in
   all) start=$(date +%s); cluster; secrets; data; images; install_apps; wait_apps
        log "Up in $(( $(date +%s) - start )) s. Gateway http://localhost:8080, auth http://localhost:9000" ;;
   apps) images; install_apps; wait_apps ;;
-  *) echo "usage: $0 [all|apps]" >&2; exit 2 ;;
+  data) secrets; data ;;
+  *) echo "usage: $0 [all|apps|data]" >&2; exit 2 ;;
 esac

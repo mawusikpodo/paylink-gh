@@ -27,6 +27,24 @@ kafka:
     requests: {cpu: 100m, memory: 768Mi}
     limits: {memory: 1Gi}
 
+# Nightly backups (#126): pg_dump of every database, fingerprinted, encrypted by rclone and uploaded
+# to an S3-compatible bucket (Oracle Object Storage on k3s). docs/runbooks/restore.md.
+backup:
+  enabled: true
+  # 01:30 UTC (Accra time): quiet, and before unattended upgrades may reboot the node at 03:30.
+  schedule: "30 1 * * *"
+  timeZone: Africa/Accra
+  retentionDays: 14
+  rcloneImage: rclone/rclone:1.76.1
+  # keys: endpoint, region, bucket, access-key-id, secret-access-key
+  storeSecret: paylink-backup-store
+  # keys: passphrase, salt. Without them the backups cannot be read: keep a copy outside the cluster.
+  cryptSecret: paylink-backup-crypt
+  # A local S3 target inside the cluster (rclone serve s3), for k3d. On k3s the bucket is Oracle's.
+  localStore:
+    enabled: false
+    storage: 2Gi
+
 networkPolicy:
   enabled: true
   # The node (the kubelet's probes); set per environment.

@@ -11,7 +11,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 K6_IMAGE=${K6_IMAGE:-grafana/k6:2.4.0}
 CUSTOMERS=${CUSTOMERS:-40}
 DURATION=${DURATION:-4m}
-ROLL=${ROLL:-api-gateway account-service transfer-service}
+ROLL=${ROLL-api-gateway account-service transfer-service}   # ROLL="" rolls nothing
 run="ro$(date -u +%m%d%H%M%S)"
 work="$root/load/.work/$run"
 results="$root/load/results/$run"

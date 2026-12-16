@@ -14,8 +14,8 @@ Phase 4 is closed: #76 to #88 merged (PRs #89, #92 to #95, #98, #99, #104 to #10
 retro in `docs/retros/phase4.md` (only your own notes are missing). First release
 [v0.4.0](https://github.com/mawusikpodo/paylink-gh/releases/tag/v0.4.0) published 2026-12-15 with
 its evidence, UAT signed off. Required checks on `main`: Lint, Unit tests, Integration tests,
-Coverage gate, Dependency scan, Secret scan, CodeQL, and since #123 Image scan, Image smoke (amd64)
-and Image smoke (arm64).
+Coverage gate, Dependency scan, Secret scan, CodeQL, since #123 Image scan, Image smoke (amd64)
+and Image smoke (arm64), and since #125 Helm charts.
 
 Phase 3 is closed: #49 to #59 merged (PRs #60 to #66, #68, #70, #71, #74), retro in
 `docs/retros/phase3.md` (only your own notes are missing).
@@ -409,6 +409,18 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-16: #126, backups.
+  - A nightly CronJob in `paylink-data` dumps every database. Each dump comes with a fingerprint
+    taken in its own snapshot: rows per table, plus every balance for `account_db`.
+  - The dumps are encrypted with rclone crypt, uploaded to S3 (Oracle on k3s, an in-cluster
+    `rclone serve s3` on k3d), checked, and pruned after 14 days.
+  - `deploy/scripts/restore.sh` drills into `<db>_restore`, or `--replace`s with the app stopped.
+    Every restore is checked by sha256, fingerprint and the three ledger rules.
+  - Restoring 2 million ledger entries, verified, took 15 s. Tested: a backup under load, a
+    tampered backup, retention.
+  - Runbook `restore.md`; `deploy.md` section 2 covers the Oracle bucket and keys.
+  - Found: `ledger_entry` has no index on `account_id`.
+  - Running it on the node waits for #124.
 - 2026-12-15: #124 started: the node build, tested, before the Oracle account exists.
   - `deploy/cluster/bootstrap-node.sh` hardens Ubuntu 24.04 and installs k3s v1.37.3+k3s1 with
     `k3s-config.yaml`.

@@ -1,0 +1,86 @@
+{{- if and .Values.backup.enabled .Values.backup.localStore.enabled }}
+{{- $ctx := dict "name" "backup-store" "root" . }}
+# A local S3 endpoint for the backups (k3d only): rclone serving a volume over the S3 API, with
+# the same keys the backup uses. On k3s the bucket is Oracle Object Storage's.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backup-store
+  labels:
+    {{- include "data.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: backup-store
+  ports:
+    - name: s3
+      port: 8080
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: backup-store
+  labels:
+    {{- include "data.labels" $ctx | nindent 4 }}
+spec:
+  serviceName: backup-store
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backup-store
+  template:
+    metadata:
+      labels:
+        {{- include "data.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rclone
+          image: {{ .Values.backup.rcloneImage }}
+          # A folder at the top is a bucket: make the backup's, as the console does on Oracle.
+          command: [sh, -c, 'mkdir -p "/data/$BACKUP_BUCKET" && exec rclone serve s3 /data --addr :8080 --auth-key "$BACKUP_ACCESS_KEY_ID,$BACKUP_SECRET_ACCESS_KEY"']
+          env:
+            - {name: HOME, value: /tmp}
+            - name: BACKUP_BUCKET
+              valueFrom: {secretKeyRef: {name: {{ .Values.backup.storeSecret }}, key: bucket}}
+            - name: BACKUP_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: {{ .Values.backup.storeSecret }}, key: access-key-id}}
+            - name: BACKUP_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.backup.storeSecret }}, key: secret-access-key}}
+          ports:
+            - {name: s3, containerPort: 8080}
+          readinessProbe:
+            tcpSocket: {port: s3}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            {{- include "data.restricted" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.backup.localStore.storage }}
+{{ include "data.networkPolicy" (dict "name" "backup-store" "port" 8080 "root" . "from" (list "postgres-backup")) }}
+{{- end }}
