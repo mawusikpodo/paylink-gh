@@ -2211,7 +2211,10 @@
                   "    pm.expect(body.accountId).to.eql(pm.collectionVariables.get(\"walletId\"));",
                   "    pm.expect(body.holderName).to.eql(\"Esi R.\");",
                   "    pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get(\"phone\"));",
-                  "    pm.expect(pm.response.text()).to.not.include(\"315\");",
+                  "    // The four documented fields and nothing else: no balance (GHS 315.00), no phone. Not the bare",
+                  "    // digits \"315\", which a random wallet id can contain (it failed CI once on PR #152).",
+                  "    pm.expect(Object.keys(body)).to.have.members([\"accountId\", \"holderName\", \"status\", \"currency\"]);",
+                  "    pm.expect(pm.response.text()).to.not.include(\"315.00\");",
                   "    pm.expect(Number(pm.response.headers.get(\"X-RateLimit-Limit\"))).to.be.above(0);",
                   "});"
                 ]
