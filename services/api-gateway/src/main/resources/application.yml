@@ -66,6 +66,9 @@ paylink:
     rate-limit:
       redis-url: ${REDIS_URL:redis://localhost:6379}
       redis-timeout: 500ms
+      # The cluster's Redis user (#147); blank locally, where Redis has no users.
+      redis-username: ${REDIS_USERNAME:}
+      redis-password: ${REDIS_PASSWORD:}
       transfers-per-period: 10
       period: 1m
     # #31: requests a minute per partner client, counted in the same Redis.

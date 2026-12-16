@@ -28,6 +28,7 @@ Setting it up on the node is `docs/deploy.md` section 4. This page is for afterw
 | `paylink-auth-signing-key` | auth-signing-key.pem | auth-service | `rotate`. Logs everyone out (below) |
 | `paylink-momo-webhook` | secret | transfer-service, momo-simulator | `rotate` |
 | `paylink-onboarding-otp` | key | onboarding-service | `rotate`. Codes already sent stop working |
+| `paylink-redis` | gateway, auth-service, users.acl | Redis (loads `users.acl`: the users' rules and password hashes), api-gateway, auth-service (#147) | `rotate`. Redis restarts first, then the two apps |
 | `paylink-auth-admin` | username, password | auth-service (creates the first ADMIN) | Not by `rotate`: a new ADMIN, below |
 | `paylink-backup-crypt` | passphrase, salt | the backup CronJob | Not by `rotate`: below |
 | `paylink-backup-store` | endpoint, region, bucket, access-key-id, secret-access-key | the backup CronJob | A new key from Oracle, then `import` |
@@ -53,6 +54,7 @@ uses the secret, all together.
 | `paylink-auth-signing-key` | 11 s | Tokens signed with the old key are refused: everyone logs in again, and a partner's token is refused until it asks for a new one |
 | `paylink-momo-webhook` | 21 s | A MoMo callback in flight may fail its signature check; the simulator retries it with backoff |
 | `paylink-onboarding-otp` | 11 s | A customer part-way through signing up needs a new code |
+| `paylink-redis` | not timed yet (#147 was tested on k3d's unsealed secrets) | Until the gateway and auth-service restart: the gateway's rate limits are off (it fails open), and a login gets 503 "try again in a minute". Logins in progress survive: sessions are in Redis's data, not its users |
 
 During a rollout each old pod keeps its connection pool while the new one opens its own. Before #149
 that took all seven past Postgres's limit ("too many clients"), so #128 restarted them one at a time.

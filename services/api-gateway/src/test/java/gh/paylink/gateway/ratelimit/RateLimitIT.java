@@ -3,6 +3,7 @@ package gh.paylink.gateway.ratelimit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import gh.paylink.common.security.TestTokens;
+import gh.paylink.common.testing.RedisWithUsers;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,7 +20,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
 
 /**
  * #26 with the real configuration (10 a minute) against Redis in a container. Nothing listens
@@ -32,7 +32,8 @@ import org.testcontainers.containers.GenericContainer;
 @Import(RateLimitIT.Tokens.class)
 class RateLimitIT {
 
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+    /** With the cluster's users (#147): the limits work as the {@code gateway} user. */
+    static final RedisWithUsers REDIS = new RedisWithUsers();
 
     static {
         REDIS.start();
@@ -50,7 +51,9 @@ class RateLimitIT {
 
     @DynamicPropertySource
     static void redis(DynamicPropertyRegistry registry) {
-        registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+        registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.port());
+        registry.add("REDIS_USERNAME", () -> "gateway");
+        registry.add("REDIS_PASSWORD", () -> RedisWithUsers.password("gateway"));
     }
 
     @LocalServerPort
@@ -119,7 +122,8 @@ class RateLimitIT {
         UUID login = UUID.randomUUID();
         transfer(TOKENS.customer(login));
 
-        var ttl = REDIS.execInContainer("redis-cli", "PTTL", TransferRateLimiter.KEY_PREFIX + login);
+        var ttl = REDIS.execInContainer("redis-cli", "--user", "gateway", "--pass", RedisWithUsers.password("gateway"),
+                "--no-auth-warning", "PTTL", TransferRateLimiter.KEY_PREFIX + login);
 
         assertThat(Long.parseLong(ttl.getStdout().trim())).as("milliseconds to live").isBetween(1L, 20_000L);
     }

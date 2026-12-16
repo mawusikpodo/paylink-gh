@@ -36,6 +36,9 @@ export KUBECONFIG=${KUBECONFIG_K3D:-$HOME/.kube/$CLUSTER-k3d}
 apps=(auth-service account-service transfer-service onboarding-service notification-service
       api-gateway momo-simulator ghipss-simulator)
 helm_dir=deploy/helm
+# Every chart below is installed with --force-conflicts: after Argo CD ran this cluster (#129,
+# argocd.sh uninstall), its controller still owns the fields under server-side apply, and Helm 4
+# would refuse them. Here, this script is the one owner.
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
 [[ -f deploy/.env && -f deploy/secrets/auth-signing-key.pem ]] \
@@ -80,7 +83,7 @@ edge() {
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   local c; c=$(docker create "$PEBBLE_IMAGE")
   docker cp "$c:/test/certs/pebble.minica.pem" "$tmp/minica.pem" > /dev/null; docker rm "$c" > /dev/null
-  helm upgrade --install edge "$helm_dir/paylink-edge" -f "$helm_dir/environments/k3d/edge.yaml" \
+  helm upgrade --install --force-conflicts edge "$helm_dir/paylink-edge" -f "$helm_dir/environments/k3d/edge.yaml" \
     --set caBundle="$(base64 -w0 < "$tmp/minica.pem")" > /dev/null
   pebble_restarted
 }
@@ -131,6 +134,15 @@ secrets() {
   apply paylink-momo-webhook --from-env-file="$tmp/momo"
   apply paylink-onboarding-otp --from-env-file="$tmp/otp"
   apply paylink-auth-signing-key --from-file=auth-signing-key.pem=deploy/secrets/auth-signing-key.pem
+  # Redis's users (#147): a password each and the ACL file of their hashes. Random, made once; the
+  # apps read them from the Secret, so nothing local needs them.
+  if ! kubectl -n paylink get secret paylink-redis > /dev/null 2>&1; then
+    (umask 077; mkdir "$tmp/redis"
+     printf '%s' "$(openssl rand -hex 32)" > "$tmp/redis/gateway"
+     printf '%s' "$(openssl rand -hex 32)" > "$tmp/redis/auth-service"
+     deploy/redis/render-acl.sh "$tmp/redis")
+    apply paylink-redis --from-file="$tmp/redis"
+  fi
   # The backups' bucket (the in-cluster store) and their encryption keys (#126): random, and made
   # once. A new passphrase would leave the existing backups unreadable.
   if ! kubectl -n paylink get secret paylink-backup-crypt > /dev/null 2>&1; then
@@ -171,7 +183,7 @@ sealed_secrets() {
 
 data() {
   log "Data stores"
-  helm upgrade --install data "$helm_dir/paylink-data" -n paylink \
+  helm upgrade --install --force-conflicts data "$helm_dir/paylink-data" -n paylink \
     -f "$helm_dir/environments/k3d/data.yaml" --wait --timeout 10m > /dev/null
 }
 
@@ -196,7 +208,7 @@ install_apps() {
         && files+=(--set "networkPolicy.allowCidrs={10.42.0.1/32,$docker_net}")
     fi
     # A rebuilt image keeps the tag "local": its ID, as an annotation, is what makes the pods roll.
-    helm upgrade --install "$app" "$helm_dir/paylink-app" -n paylink "${files[@]}" \
+    helm upgrade --install --force-conflicts "$app" "$helm_dir/paylink-app" -n paylink "${files[@]}" \
       --set-string podAnnotations.paylink\\.gh/image-id="$(docker image inspect -f '{{.Id}}' "paylink-$app:local")" > /dev/null
     log "  $app"
   done

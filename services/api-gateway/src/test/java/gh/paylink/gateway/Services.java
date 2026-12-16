@@ -16,6 +16,8 @@ import java.util.stream.Stream;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
+import gh.paylink.common.testing.RedisWithUsers;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -51,7 +53,8 @@ public final class Services {
                     MountableFile.forHostPath(REPO.resolve("deploy/postgres/init-databases.sql")),
                     "/docker-entrypoint-initdb.d/01-init-databases.sql");
 
-    public static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+    /** With the cluster's users (#147): the gateway logs in as {@code gateway}. */
+    public static final RedisWithUsers REDIS = new RedisWithUsers();
 
     public static final GenericContainer<?> AUTH_SERVICE = service("auth-service", 9000, "auth_db")
             .withCopyFileToContainer(MountableFile.forHostPath(TOKENS.writePrivateKeyPem()), "/app/signing-key.pem")
@@ -106,6 +109,13 @@ public final class Services {
                 .withExposedPorts(port)
                 .waitingFor(Wait.forHttp("/actuator/health").forStatusCode(200))
                 .withStartupTimeout(Duration.ofMinutes(2));
+    }
+
+    /** Points the gateway at {@link #REDIS}, logged in as its own Redis user. */
+    public static void redis(DynamicPropertyRegistry registry) {
+        registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.port());
+        registry.add("REDIS_USERNAME", () -> "gateway");
+        registry.add("REDIS_PASSWORD", () -> RedisWithUsers.password("gateway"));
     }
 
     public static String url(GenericContainer<?> service) {
