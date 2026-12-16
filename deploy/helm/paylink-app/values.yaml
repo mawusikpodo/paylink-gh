@@ -11,6 +11,10 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
+# Every app's tag, from one file all the apps share: environments/<env>/images.yaml on the deploy
+# branch, which CI writes after publishing (#129). An app's entry here wins over image.tag.
+imageTags: {}
+
 replicas: 1
 
 # Extra annotations on the pods (k3d-up.sh puts the local image's ID here, so a rebuild rolls them).

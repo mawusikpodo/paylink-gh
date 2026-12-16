@@ -335,3 +335,81 @@ generated signing key, client registration and database password all work.
 Rehearsed on k3d, the whole flow on a fresh cluster (`CLUSTER=sealtest SECRETS=sealed
 deploy/scripts/k3d-up.sh`, `docs/runbooks/local-cluster.md`): the regression suite passed on generated
 secrets, then again after every secret was rotated.
+
+## 5. Merging deploys: Argo CD (#129)
+
+Argo CD runs everything on the cluster from the `deploy/k3s` branch. After CI publishes the images
+of a commit on `main`, its "Deploy (tag commit)" job merges that commit into `deploy/k3s` and
+commits `deploy/helm/environments/k3s/images.yaml`. Only the apps whose jar changed get the new tag
+(`deploy/scripts/deploy-images.sh`). Argo CD sees the commit within about 90 s and rolls those apps
+one pod at a time. A pod that never gets ready never takes traffic.
+
+### 5.1 The branch rule and the deploy key (once, in GitHub)
+
+Only the workflows may write to `deploy/*`: no person, no force push, no deletion. On a personal
+repository GitHub doesn't offer the Actions app as a ruleset bypass, so the workflows push with a
+deploy key, and the ruleset lets deploy keys past. The ruleset `deploy branches` (created 2026-12-16):
+
+```bash
+gh api -X POST repos/mawusikpodo/paylink-gh/rulesets --input - <<'JSON'
+{"name": "deploy branches", "target": "branch", "enforcement": "active",
+ "conditions": {"ref_name": {"include": ["refs/heads/deploy/*"], "exclude": []}},
+ "bypass_actors": [{"actor_type": "DeployKey", "bypass_mode": "always"}],
+ "rules": [{"type": "update"}, {"type": "deletion"}, {"type": "non_fast_forward"}]}
+JSON
+```
+
+The deploy key, with write access. Its private half goes only into the secret `DEPLOY_BRANCH_KEY`,
+which the `Deploy` and `Roll back` jobs use. Then it is shredded:
+
+```bash
+ssh-keygen -q -t ed25519 -N "" -C "paylink deploy/* (workflows only)" -f dk
+gh api -X POST repos/mawusikpodo/paylink-gh/keys -f title="deploy branches (CI workflows)" \
+  -f key="$(cat dk.pub)" -F read_only=false
+gh secret set DEPLOY_BRANCH_KEY -R mawusikpodo/paylink-gh < dk
+shred -u dk && rm dk.pub
+```
+
+Without the secret, the `Deploy` job fails with "Secret DEPLOY_BRANCH_KEY is missing"; the images
+are still published. To replace the key: delete it under Settings → Deploy keys, then run the above.
+
+### 5.2 Install
+
+After sections 1, 4, 2.2 and 3 (Argo CD then takes over what those installed by hand):
+
+```bash
+export KUBECONFIG=~/.kube/paylink-k3s       # with the tunnel open (section 1.4)
+deploy/scripts/argocd.sh install k3s
+deploy/scripts/argocd.sh status             # every Application Synced and Healthy
+```
+
+`install` installs Argo CD (chart 10.20.12, Argo CD 3.6.6, without Dex, notifications or the
+ApplicationSet controller) and one root Application, `paylink`. That one renders
+`deploy/argocd/apps` from the branch: an Application per app, plus `paylink-data`, `paylink-edge`
+and `paylink-secrets` (`deploy/sealed/k3s`). The data stores and secrets are never deleted with their
+Application, and sealed secrets are never pruned.
+
+The UI is not public: `deploy/scripts/argocd.sh ui`, then https://localhost:8443 as `admin` with
+`deploy/scripts/argocd.sh password`.
+
+### 5.3 Rolling back
+
+| What went wrong | Do this |
+| --- | --- |
+| One app's new version misbehaves | Actions → "Roll back" → the app (the tag empty for the one before). Argo CD rolls it in within about 90 s. The app stays there until its code changes. |
+| A chart or values change misbehaves | A revert PR on `main`; it deploys like any merge. |
+| A deploy never gets ready | Nothing is down: the old pods keep serving. Fix forward, or roll back as above to clear the failed rollout. |
+
+Don't push to `deploy/k3s` by hand, and don't use `argocd app rollback` or `kubectl edit`: Argo CD
+puts any change it didn't make back, within seconds.
+
+### 5.4 Checks
+
+```bash
+git log --first-parent --format='%h %s' origin/deploy/k3s | head    # the release history
+deploy/scripts/argocd.sh status
+STACK=k3s regression/run.sh                                         # once #132 points it at the node
+```
+
+Rehearsed on k3d with the published images (`docs/runbooks/local-cluster.md`, "Argo CD"): automated
+sync and self-heal, a deploy that never got ready while traffic kept flowing, and rollbacks.

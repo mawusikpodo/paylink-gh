@@ -1,0 +1,47 @@
+# Argo CD for PayLink (#129, ADR 006): chart argo-cd 10.20.12 (Argo CD v3.6.6), installed by
+# deploy/scripts/argocd.sh. No Dex, no notifications, no ApplicationSet controller: one person, plain
+# Applications. Not reachable from outside: the UI and CLI go through kubectl port-forward (#127
+# keeps the public names to the gateway and the login).
+crds:
+  install: true
+  keep: true
+
+configs:
+  params:
+    # TLS ends at the port-forward's tunnel; nothing else reaches the server.
+    server.insecure: true
+  cm:
+    # Git is polled every minute (a webhook would need Argo CD public). With jitter, a new commit is
+    # seen within about 1.5 minutes.
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 30s
+    admin.enabled: true
+    exec.enabled: false
+    statusbadge.enabled: false
+    # Resource tracking by annotation, so the apps' own app.kubernetes.io/* labels stay theirs.
+    application.resourceTrackingMethod: annotation
+
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+
+# ADR 006 gives Argo CD 1.0 GB: limits add up to 960 Mi.
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+repoServer:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+server:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 128Mi}
+redis:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 64Mi}
