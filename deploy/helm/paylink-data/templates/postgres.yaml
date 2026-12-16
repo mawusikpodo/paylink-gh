@@ -115,4 +115,4 @@ spec:
         resources:
           requests:
             storage: {{ $v.storage }}
-{{ include "data.networkPolicy" (dict "name" "postgres" "port" 5432 "root" . "from" (list "auth-service" "account-service" "transfer-service" "onboarding-service" "notification-service" "momo-simulator" "ghipss-simulator")) }}
+{{ include "data.networkPolicy" (dict "name" "postgres" "port" 5432 "root" . "from" (list "auth-service" "account-service" "transfer-service" "onboarding-service" "notification-service" "momo-simulator" "ghipss-simulator" "postgres-backup")) }}

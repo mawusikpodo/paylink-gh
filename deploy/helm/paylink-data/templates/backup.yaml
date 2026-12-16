@@ -1,0 +1,97 @@
+{{- if .Values.backup.enabled }}
+{{- $b := .Values.backup }}
+{{- $ctx := dict "name" "postgres-backup" "root" . }}
+# The scripts the backup runs, and a restore runs too (deploy/scripts/restore.sh): the same
+# fingerprint is computed at backup time and after a restore.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-backup-scripts
+  labels:
+    {{- include "data.labels" $ctx | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/backup/*" }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  labels:
+    {{- include "data.labels" $ctx | nindent 4 }}
+spec:
+  schedule: {{ $b.schedule | quote }}
+  timeZone: {{ $b.timeZone }}
+  # Never two at once; a missed night runs when the node is back, if within 6 hours.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            {{- include "data.labels" $ctx | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # 1: dump and fingerprint every database (the postgres image, for pg_dump's version).
+            - name: dump
+              image: {{ .Values.postgres.image }}
+              command: [sh, /scripts/dump.sh]
+              env:
+                - {name: PGHOST, value: postgres}
+                - name: PGUSER
+                  valueFrom: {secretKeyRef: {name: {{ .Values.postgres.credentialsSecret }}, key: username}}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: {{ .Values.postgres.credentialsSecret }}, key: password}}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              securityContext:
+                {{- include "data.restricted" . | nindent 16 }}
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backup, mountPath: /backup}
+                - {name: tmp, mountPath: /tmp}
+          containers:
+            # 2: encrypt, upload, check, prune.
+            - name: upload
+              image: {{ $b.rcloneImage }}
+              command: [sh, /scripts/upload.sh]
+              env:
+                {{- include "data.backupEnv" . | nindent 16 }}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              securityContext:
+                {{- include "data.restricted" . | nindent 16 }}
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backup, mountPath: /backup, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: scripts
+              configMap: {name: postgres-backup-scripts}
+            # Dumps live only for the job: compressed, the seven databases are small.
+            - name: backup
+              emptyDir: {sizeLimit: 2Gi}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

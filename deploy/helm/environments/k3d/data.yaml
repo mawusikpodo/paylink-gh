@@ -12,3 +12,7 @@ kafka:
     limits: {memory: 768Mi}
 networkPolicy:
   allowCidrs: [10.42.0.1/32]
+backup:
+  # The bucket is a volume in the cluster (rclone serve s3); k3d-up.sh makes its keys.
+  localStore:
+    enabled: true
