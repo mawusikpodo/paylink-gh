@@ -1,0 +1,15 @@
+# Local k3d only (#127). sslip.io answers <name>.127.0.0.1.sslip.io with 127.0.0.1, which is right
+# for the laptop but, inside a pod, is the pod itself. cert-manager checks a challenge URL itself
+# before asking the CA to, so inside the cluster these names resolve to Traefik instead. On the node
+# they resolve to its public IP, which already reaches Traefik. k3s's CoreDNS imports *.override.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  paylink-local.override: |
+    rewrite stop {
+      name regex (.+)\.127\.0\.0\.1\.sslip\.io traefik.kube-system.svc.cluster.local
+      answer auto
+    }

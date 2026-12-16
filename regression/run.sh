@@ -12,7 +12,9 @@
 # KEEP_RUNNING=1 keeps the stack up after the suite, for a walk-through by hand (UAT), until Ctrl-C.
 #
 # STACK=k3d runs the same journeys against the local cluster (deploy/scripts/k3d-up.sh) instead of
-# the jars, on the same localhost ports. auth-service restarts once, to create this run's ADMIN.
+# the jars, through its public names over HTTPS (#127): https://api.127.0.0.1.sslip.io and
+# https://login.127.0.0.1.sslip.io, trusting Pebble's root. account-service's internal API (the
+# suite's setup) stays on localhost:8081. auth-service restarts once, to create this run's ADMIN.
 set -euo pipefail
 
 NEWMAN_IMAGE=${NEWMAN_IMAGE:-postman/newman:6.1.3-alpine}
@@ -27,6 +29,7 @@ chmod 700 "$work"
 java=${JAVA_HOME:+$JAVA_HOME/bin/}java
 compose=(docker compose -f "$root/deploy/docker-compose.yml")
 STACK=${STACK:-jars}
+gateway=http://localhost:8080 auth=http://localhost:9000 newman_ca=()
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
@@ -55,13 +58,22 @@ if [[ $STACK == k3d ]]; then
         --dry-run=client -o yaml | kubectl apply -f - > /dev/null
   kubectl -n paylink rollout restart deploy/auth-service > /dev/null
   kubectl -n paylink rollout status deploy/auth-service --timeout=5m > /dev/null
+  # And the old pod gone: Traefik keeps sending it requests for a moment after the new one is ready,
+  # and a login's session lives in one pod's memory.
+  for _ in $(seq 1 90); do
+    [[ $(kubectl -n paylink get pods -l app.kubernetes.io/name=auth-service --no-headers | wc -l) == 1 ]] && break
+    sleep 1
+  done
   # The one-time codes: onboarding-service's log, from now on, into the file otp-reader.py reads.
   kubectl -n paylink logs -f deploy/onboarding-service --since=1s > "$work/logs/onboarding-service.log" 2>&1 &
   pids+=($!)
   python3 "$root/regression/otp-reader.py" "$work/logs/onboarding-service.log" "$OTP_READER_PORT" &
   pids+=($!)
-  for url in http://localhost:8080 http://localhost:9000/oauth2/jwks http://localhost:8081; do
-    for _ in $(seq 1 60); do curl -s -o /dev/null "$url" && break; sleep 1; done
+  gateway=https://api.127.0.0.1.sslip.io auth=https://login.127.0.0.1.sslip.io
+  cp "${LOCAL_CA:-$HOME/.kube/paylink-k3d-ca.pem}" "$work/ca.pem"
+  newman_ca=(--ssl-extra-ca-certs ".work/$run/ca.pem")
+  for url in "$gateway" "$auth/oauth2/jwks" http://localhost:8081; do
+    for _ in $(seq 1 60); do curl -s --cacert "$work/ca.pem" -o /dev/null "$url" && break; sleep 1; done
   done
   log "Stack up (k3d)"
 fi
@@ -144,8 +156,8 @@ fi
 # Secrets go in a file only this user can read, not on a command line.
 (umask 077 && cat > "$work/environment.json") <<EOF
 {"name": "local stack ($STACK), run $run", "values": [
-  {"key": "gateway", "value": "http://localhost:8080"},
-  {"key": "auth", "value": "http://localhost:9000"},
+  {"key": "gateway", "value": "$gateway"},
+  {"key": "auth", "value": "$auth"},
   {"key": "accountService", "value": "http://localhost:8081"},
   {"key": "otpReader", "value": "http://localhost:$OTP_READER_PORT"},
   {"key": "adminUsername", "value": "$admin_username"},
@@ -164,7 +176,7 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$root/regression:/etc/
   --environment ".work/$run/environment.json" \
   --working-dir /etc/newman \
   --reporters cli,junit --reporter-junit-export "results/$run/junit.xml" \
-  --color off --no-insecure-file-read \
+  --color off --no-insecure-file-read "${newman_ca[@]}" \
   | tee "$results/newman.txt" || status=$?
 if [[ $STACK == k3d ]]; then
   for d in auth-service account-service transfer-service onboarding-service notification-service \

@@ -200,3 +200,85 @@ deploy/scripts/restore.sh latest all                 # the drill: ends with REST
 
 In the console the bucket shows `paylink/<stamp>/<db>.dump.bin` files. They are ciphertext; only
 the names are readable.
+
+## 3. Public HTTPS (#127)
+
+Two names reach the cluster: `api.<domain>` is the gateway, `login.<domain>` the login. Traefik
+(bundled with k3s) routes them; cert-manager gets their certificates from Let's Encrypt and renews
+them 30 days before they expire. Plain HTTP answers with a redirect to HTTPS. No other service has
+a route, and on the login name only the endpoints a client needs do: the login form, the OAuth 2.0
+and OpenID Connect endpoints and logout. auth-service's `/internal` API, `/actuator` and
+`/v3/api-docs` share its port and answer 404 from outside.
+
+### 3.1 A name
+
+Both names must resolve to the node's public IP. Free options that work with Let's Encrypt:
+
+- **DuckDNS** (`<name>.duckdns.org`) or **deSEC** (`<name>.dedyn.io`): sign in, claim a name, set its
+  IP to the node's. Both are on the Public Suffix List, so Let's Encrypt counts your certificates
+  apart from everyone else's.
+- **A domain of your own:** A records for `api` and `login` (or a wildcard) to the node's IP.
+
+Not sslip.io or nip.io: they work, but they aren't on the Public Suffix List, so every user shares one
+weekly certificate limit, which may already be spent. (The local cluster uses sslip.io; its test
+CA has no limits.)
+
+Check from the laptop that both resolve before going on:
+
+```bash
+dig +short api.<domain> login.<domain>      # the node's IP, twice
+```
+
+### 3.2 cert-manager and the issuers
+
+```bash
+export KUBECONFIG=~/.kube/paylink-k3s       # with the tunnel open (section 1.4)
+eval "$(deploy/scripts/k8s-tools.sh env)"
+helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 \
+  -n cert-manager --create-namespace --set crds.enabled=true --wait
+helm upgrade --install edge deploy/helm/paylink-edge -f deploy/helm/environments/k3s/edge.yaml
+kubectl get clusterissuer                    # letsencrypt-staging and letsencrypt, READY True
+```
+
+The edge chart also holds the HTTPS redirect (a Traefik middleware) and the NetworkPolicy that lets
+Traefik reach cert-manager's challenge pods, which the namespace's default deny would otherwise
+refuse.
+
+### 3.3 The apps on the name
+
+1. In `deploy/helm/environments/k3s/common.yaml`, set `domain:` to the name from 3.1. Keep
+   `ingress.clusterIssuer: letsencrypt-staging` for now. Commit it: the name is public anyway.
+2. Upgrade the apps with the k3s values, as in #125. The issuer (`PAYLINK_AUTH_ISSUER`) becomes
+   `https://login.<domain>`, so every service restarts with it.
+3. Wait for the staging certificates. A failure here costs nothing: staging's limits are generous.
+   ```bash
+   kubectl -n paylink get certificate          # api-gateway-tls and auth-service-tls, READY True
+   kubectl -n paylink get challenges -o wide    # while waiting: the reason, if one is stuck
+   ```
+4. Set `ingress.clusterIssuer: letsencrypt`, commit, and upgrade again. Delete the two staging
+   certificates' Secrets (`kubectl -n paylink delete secret api-gateway-tls auth-service-tls`)
+   so cert-manager issues trusted ones now and doesn't wait for the staging ones to expire.
+
+### 3.4 Checks
+
+```bash
+curl -sI http://api.<domain>/ | head -3              # 301 to https://api.<domain>/
+curl -s https://login.<domain>/.well-known/openid-configuration | jq .issuer   # "https://login.<domain>"
+curl -s -o /dev/null -w '%{http_code}\n' https://login.<domain>/internal/users   # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://login.<domain>/actuator/health  # 404
+echo | openssl s_client -connect api.<domain>:443 -servername api.<domain> 2>/dev/null \
+  | openssl x509 -noout -issuer -enddate             # Let's Encrypt, about 90 days out
+```
+
+Then the login from outside, as the web app does it (authorization code with PKCE): authorize, the
+login form, the code, the token, and the gateway accepting the token. It needs a user: the ADMIN
+from `paylink-auth-admin`, or a customer who signed up.
+
+```bash
+API=https://api.<domain> deploy/scripts/login-check.sh https://login.<domain> <username>
+# asks for the password; ends with LOGIN OK, the token's issuer https://login.<domain>
+```
+
+cert-manager renews each certificate 30 days before it expires, by itself. To see it is doing so:
+`kubectl -n paylink get certificate -o wide` shows the renewal time, and the Certificate's events
+show each renewal.

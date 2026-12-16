@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+{{- $host := tpl (required "ingress.host is required" .Values.ingress.host) . }}
+{{- $name := include "paylink.name" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "paylink.labels" . | nindent 4 }}
+  annotations:
+    # cert-manager requests the certificate for the host and renews it before it expires.
+    cert-manager.io/cluster-issuer: {{ required "ingress.clusterIssuer is required" .Values.ingress.clusterIssuer }}
+    {{- with .Values.ingress.middlewares }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ join "," . }}
+    {{- end }}
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ $name }}-tls
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          {{- range $type, $paths := dict "Prefix" .Values.ingress.paths "Exact" .Values.ingress.exactPaths }}
+          {{- range $paths }}
+          - path: {{ . }}
+            pathType: {{ $type }}
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+          {{- end }}
+          {{- end }}
+{{- end }}

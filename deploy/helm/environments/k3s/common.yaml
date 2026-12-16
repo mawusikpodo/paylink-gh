@@ -4,9 +4,16 @@
 image:
   registry: ghcr.io/mawusikpodo
 
+# The cluster's public domain (#127): https://api.<domain> is the gateway, https://login.<domain>
+# the login. Set it when the node exists (#124): a free DuckDNS or deSEC name, or a domain of your
+# own (docs/deploy.md, section 3). example.invalid renders, and can never be issued.
+domain: example.invalid
+ingress:
+  # Staging until the first certificate is issued, then letsencrypt (docs/deploy.md, section 3).
+  clusterIssuer: letsencrypt-staging
+
 commonEnv:
-  # Until #127 gives the cluster a public name, clients inside the cluster are the only ones.
-  PAYLINK_AUTH_ISSUER: http://auth-service:9000
+  PAYLINK_AUTH_ISSUER: "https://login.{{ .Values.domain }}"
   PAYLINK_WEB_ORIGIN: http://localhost:5173
 
 networkPolicy:

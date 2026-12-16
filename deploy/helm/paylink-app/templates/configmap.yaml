@@ -13,5 +13,5 @@ data:
   {{- end }}
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
   {{- range $k, $v := mergeOverwrite (deepCopy .Values.commonEnv) .Values.env }}
-  {{ $k }}: {{ $v | toString | quote }}
+  {{ $k }}: {{ tpl ($v | toString) $ | quote }}
   {{- end }}

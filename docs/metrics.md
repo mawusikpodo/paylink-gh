@@ -226,3 +226,25 @@ entries, 391 MB.
 - CV line: "Built encrypted nightly Postgres backups with a verified restore: every restore is
   checked against a fingerprint taken in pg_dump's own snapshot, and the ledger is proven
   balanced. 2 million ledger entries restored and verified in 15 seconds."
+
+## Phase 5: public HTTPS (#127)
+
+On the local k3d cluster, through Traefik with certificates from Pebble (Let's Encrypt's test CA),
+by the same HTTP-01 flow as the node will use.
+
+| What | Result |
+| --- | --- |
+| First certificates, both names | issued 31 s after the ACME account was registered |
+| Automatic renewal (15-minute certificates) | started on schedule at two thirds of the lifetime; new certificate issued 18 s later and served by Traefik with no restart |
+| Cluster stopped and started (Pebble forgets its state) | `k3d-up.sh edge` detected it; certificates ready 42 s later |
+| Plain HTTP | 301 to the same path on HTTPS |
+| Routes on the login name | the client endpoints only; `/internal/users`, `/actuator/health`, `/v3/api-docs`, `/loginx`, `/error` all 404 |
+| Regression suite over HTTPS (three PKCE logins, nine journeys) | 82 requests, 73 assertions, 0 failed |
+| PKCE login from outside (`login-check.sh`) | code, token with issuer `https://login.127.0.0.1.sslip.io`, accepted by the gateway |
+| Gateway rolled during traffic, through Traefik | 0 of 2,640 requests dropped; p95 83 ms |
+| Old pod still receiving requests after the new one is ready | about 1.5 s, inside the 10 s preStop pause |
+
+- On the node: measure again with Let's Encrypt (#124, `docs/deploy.md` section 3).
+- CV line: "Exposed the platform over HTTPS with automatically issued and renewed certificates
+  (cert-manager, Let's Encrypt), with only two endpoints public; the whole flow is tested locally
+  against Let's Encrypt's own test CA."
