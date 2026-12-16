@@ -1,7 +1,7 @@
 # Written by deploy/scripts/deploy-images.sh (#129): by CI after publishing the images, or by
 # its rollback command. Argo CD reads it with the charts on this branch. Do not edit by hand.
 # The newest commit of main deployed: an older one's late bump is ignored.
-sourceCommit: "bb91fe216f572af2fae5c31cc50c4b6e2bdc5796"
+sourceCommit: "8650c14479baed9d22893f60c9a6db0a18cb1f71"
 imageTags:
   api-gateway: "bb91fe216f572af2fae5c31cc50c4b6e2bdc5796"
   auth-service: "bb91fe216f572af2fae5c31cc50c4b6e2bdc5796"
