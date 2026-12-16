@@ -2,9 +2,9 @@
 environment: k3s
 
 repoURL: https://github.com/mawusikpodo/paylink-gh.git
-# The charts and values: main, which only takes reviewed PRs.
-chartRevision: main
-# The image tags: environments/<imagesEnvironment>/images.yaml on this branch, written by CI (#129).
+# Everything the cluster runs comes from this branch, as one revision: CI merges each commit of main
+# into it, then commits environments/<imagesEnvironment>/images.yaml (#129). Argo CD refuses to
+# read one repository at two revisions, so the charts cannot come from main directly.
 deployBranch: deploy/k3s
 # Defaults to environment. A k3d rehearsal sets k3s, to run exactly the tags k3s runs.
 imagesEnvironment: ""

@@ -9,7 +9,7 @@
 {{- end }}
 {{- range .Values.apps }}
 ---
-# {{ . }}: the chart and values from {{ $root.Values.chartRevision }}, the image tag from {{ $root.Values.deployBranch }}.
+# {{ . }}: the chart, values and image tag, all from {{ $root.Values.deployBranch }}.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -20,27 +20,22 @@ spec:
   {{- include "paylink-apps.destination" $root }}
   syncPolicy:
     {{- toYaml $root.Values.syncPolicy | nindent 4 }}
-  sources:
-    - repoURL: {{ $root.Values.repoURL }}
-      targetRevision: {{ $root.Values.chartRevision }}
-      path: deploy/helm/paylink-app
-      helm:
-        releaseName: {{ . }}
-        ignoreMissingValueFiles: true
-        valueFiles:
-          # Relative to the chart, so from the same revision. Argo CD refuses two $refs to one
-          # repository at different revisions, so only the tag file is a $ref.
-          - ../values/{{ . }}.yaml
-          - ../environments/{{ $env }}/common.yaml
-          - ../environments/{{ $env }}/{{ . }}.yaml
-          - $images/deploy/helm/environments/{{ $imagesEnv }}/images.yaml
-        {{- with $root.Values.appValues }}
-        valuesObject:
-          {{- toYaml . | nindent 10 }}
-        {{- end }}
-    - repoURL: {{ $root.Values.repoURL }}
-      targetRevision: {{ $root.Values.deployBranch }}
-      ref: images
+  source:
+    repoURL: {{ $root.Values.repoURL }}
+    targetRevision: {{ $root.Values.deployBranch }}
+    path: deploy/helm/paylink-app
+    helm:
+      releaseName: {{ . }}
+      ignoreMissingValueFiles: true
+      valueFiles:
+        - ../values/{{ . }}.yaml
+        - ../environments/{{ $env }}/common.yaml
+        - ../environments/{{ $env }}/{{ . }}.yaml
+        - ../environments/{{ $imagesEnv }}/images.yaml
+      {{- with $root.Values.appValues }}
+      valuesObject:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}
 {{- if .Values.data }}
 ---
@@ -56,7 +51,7 @@ spec:
     {{- toYaml $root.Values.syncPolicy | nindent 4 }}
   source:
     repoURL: {{ .Values.repoURL }}
-    targetRevision: {{ .Values.chartRevision }}
+    targetRevision: {{ .Values.deployBranch }}
     path: deploy/helm/paylink-data
     helm:
       releaseName: data
@@ -76,7 +71,7 @@ spec:
     {{- toYaml $root.Values.syncPolicy | nindent 4 }}
   source:
     repoURL: {{ .Values.repoURL }}
-    targetRevision: {{ .Values.chartRevision }}
+    targetRevision: {{ .Values.deployBranch }}
     path: deploy/helm/paylink-edge
     helm:
       releaseName: edge
@@ -98,7 +93,7 @@ spec:
     {{- toYaml (set (deepCopy $root.Values.syncPolicy) "automated" (dict "prune" false "selfHeal" true)) | nindent 4 }}
   source:
     repoURL: {{ .Values.repoURL }}
-    targetRevision: {{ .Values.chartRevision }}
+    targetRevision: {{ .Values.deployBranch }}
     path: deploy/sealed/{{ $env }}
     directory:
       include: "*.yaml"
