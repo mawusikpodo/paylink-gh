@@ -49,21 +49,33 @@ if [[ $STACK == k3d ]]; then
     wait 2>/dev/null || true
   }
   trap stop EXIT
-  admin_username="regression-$run@paylink.test"
-  admin_password=$(openssl rand -hex 16)
-  log "Run $run: k3d, auth-service restarting with this run's ADMIN"
-  # From stdin, so the password never sits on a command line.
-  printf 'username=%s\npassword=%s\n' "$admin_username" "$admin_password" \
-    | kubectl -n paylink create secret generic paylink-auth-admin --from-env-file=/dev/stdin \
-        --dry-run=client -o yaml | kubectl apply -f - > /dev/null
-  kubectl -n paylink rollout restart deploy/auth-service > /dev/null
-  kubectl -n paylink rollout status deploy/auth-service --timeout=5m > /dev/null
-  # And the old pod gone: Traefik keeps sending it requests for a moment after the new one is ready,
-  # and a login's session lives in one pod's memory.
-  for _ in $(seq 1 90); do
-    [[ $(kubectl -n paylink get pods -l app.kubernetes.io/name=auth-service --no-headers | wc -l) == 1 ]] && break
-    sleep 1
-  done
+  if [[ $(kubectl -n paylink get secret paylink-auth-admin -o jsonpath='{.metadata.ownerReferences[0].kind}' 2>/dev/null) == SealedSecret ]]; then
+    # Secrets sealed for the cluster (#128): its own ADMIN, generated with it. The controller would
+    # undo a change to the Secret, so the suite logs in as that ADMIN. Read from the cluster into
+    # this run's private environment file only.
+    admin_username=$(kubectl -n paylink get secret paylink-auth-admin -o jsonpath='{.data.username}' | base64 -d)
+    admin_password=$(kubectl -n paylink get secret paylink-auth-admin -o jsonpath='{.data.password}' | base64 -d)
+    # And the clients' secrets are the cluster's, not deploy/.env's.
+    TRANSFER_SERVICE_CLIENT_SECRET=$(kubectl -n paylink get secret paylink-auth-clients -o jsonpath='{.data.transfer-service}' | base64 -d)
+    DEMO_PARTNER_CLIENT_SECRET=$(kubectl -n paylink get secret paylink-auth-clients -o jsonpath='{.data.demo-partner}' | base64 -d)
+    log "Run $run: k3d, sealed secrets: the cluster's ADMIN"
+  else
+    admin_username="regression-$run@paylink.test"
+    admin_password=$(openssl rand -hex 16)
+    log "Run $run: k3d, auth-service restarting with this run's ADMIN"
+    # From stdin, so the password never sits on a command line.
+    printf 'username=%s\npassword=%s\n' "$admin_username" "$admin_password" \
+      | kubectl -n paylink create secret generic paylink-auth-admin --from-env-file=/dev/stdin \
+          --dry-run=client -o yaml | kubectl apply -f - > /dev/null
+    kubectl -n paylink rollout restart deploy/auth-service > /dev/null
+    kubectl -n paylink rollout status deploy/auth-service --timeout=5m > /dev/null
+    # And the old pod gone: Traefik keeps sending it requests for a moment after the new one is ready,
+    # and a login's session lives in one pod's memory.
+    for _ in $(seq 1 90); do
+      [[ $(kubectl -n paylink get pods -l app.kubernetes.io/name=auth-service --no-headers | wc -l) == 1 ]] && break
+      sleep 1
+    done
+  fi
   # The one-time codes: onboarding-service's log, from now on, into the file otp-reader.py reads.
   kubectl -n paylink logs -f deploy/onboarding-service --since=1s > "$work/logs/onboarding-service.log" 2>&1 &
   pids+=($!)

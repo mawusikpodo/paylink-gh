@@ -409,6 +409,18 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-16: #128, sealed secrets, built and tested on k3d.
+  - `deploy/scripts/sealed-secrets.sh` installs the controller and fetches its certificate. It
+    generates every Secret the charts use, seals them into `deploy/sealed/<env>/`, applies them,
+    rotates one at a time and backs up the controller's key. `kubeseal` 0.41.2 is pinned.
+  - Rehearsed on a fresh cluster (`CLUSTER=sealtest SECRETS=sealed k3d-up.sh`). The suite passed on
+    generated secrets, then again after rotating five of them. A lost controller key was restored.
+  - Runbook `secrets.md`; `deploy.md` section 4, and 2.2 now seals the bucket key.
+  - Found and fixed: the gitleaks allowances' `paths` hid every secret under `docs/portal/` and
+    `/src/test/`. History rescanned clean.
+  - Found: seven pools of 10 hold 76 of Postgres's 100 connections, so several services rolling at
+    once runs out.
+  - Sealing the k3s files waits for the node (#124).
 - 2026-12-16: #127, public HTTPS, built and tested on k3d.
   - Ingresses for api-gateway (`api.<domain>`) and auth-service (`login.<domain>`) only. The login's
     routes are an allowlist of exact paths, so `/internal`, `/actuator` and `/v3/api-docs` are 404.

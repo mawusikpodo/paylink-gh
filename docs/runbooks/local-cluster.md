@@ -35,6 +35,8 @@ A `kubectl` that links to minikube ignores `KUBECONFIG`; the line above puts the
 | Regression suite against the cluster | `STACK=k3d regression/run.sh` | under a minute |
 | Requests dropped during a deploy | `load/rollout.sh` | 5 min |
 | Check the charts as CI does | `deploy/scripts/helm-check.sh` | seconds |
+| A second cluster with secrets sealed as on k3s (#128): stop `paylink` first, same ports | `k3d cluster stop paylink; CLUSTER=sealtest SECRETS=sealed deploy/scripts/k3d-up.sh` | about 4 min |
+| The suite against it | `KUBECONFIG_K3D=~/.kube/sealtest-k3d LOCAL_CA=~/.kube/sealtest-k3d-ca.pem STACK=k3d regression/run.sh` | under a minute |
 | Everything gone, volumes included | `k3d cluster delete paylink` | seconds |
 
 From the laptop, as on the node (#127), over HTTPS through Traefik:

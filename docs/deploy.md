@@ -169,25 +169,25 @@ leaked from the cluster then reaches only ciphertext in that bucket.
 4. **Endpoint** (S3-compatible): `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`,
    with the region's identifier (e.g. `uk-london-1`).
 
-### 2.2 The cluster's Secrets
+### 2.2 The bucket's key, sealed
 
-Until #128 seals them into Git, create them by hand with `KUBECONFIG=~/.kube/paylink-k3s`. The
-values go in through files, so they stay out of your shell history and the process list:
+The backups' encryption keys (`paylink-backup-crypt`) are generated with the cluster's other secrets
+in section 4. The bucket's key comes from Oracle, so it is sealed from a file, which keeps it out of
+your shell history and the process list. Do this after section 4.2:
 
 ```bash
-umask 077; d=$(mktemp -d)
-cat > "$d/store" <<'VALUES'
+umask 077; f=$(mktemp)
+cat > "$f" <<'VALUES'
 endpoint=https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
 region=<region>
 bucket=paylink-backups
 access-key-id=<access key>
 secret-access-key=<secret key>
 VALUES
-printf 'passphrase=%s\nsalt=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$d/crypt"
-kubectl -n paylink create secret generic paylink-backup-store --from-env-file="$d/store"
-kubectl -n paylink create secret generic paylink-backup-crypt --from-env-file="$d/crypt"
-cat "$d/crypt"      # copy into your password manager now: without it no backup can be read
-shred -u "$d"/*; rmdir "$d"
+deploy/scripts/sealed-secrets.sh import k3s paylink-backup-store "$f"
+shred -u "$f"
+deploy/scripts/sealed-secrets.sh apply k3s
+git add deploy/sealed/k3s/paylink-backup-store.yaml && git commit -m "Seal the backup bucket's key"
 ```
 
 ### 2.3 Checks
@@ -282,3 +282,56 @@ API=https://api.<domain> deploy/scripts/login-check.sh https://login.<domain> <u
 cert-manager renews each certificate 30 days before it expires, by itself. To see it is doing so:
 `kubectl -n paylink get certificate -o wide` shows the renewal time, and the Certificate's events
 show each renewal.
+
+## 4. Secrets, sealed into Git (#128)
+
+The cluster's secrets are generated for it, encrypted with its Sealed Secrets controller's public key,
+and committed: `deploy/sealed/k3s/`. Only that controller can open them. Nothing is copied from
+`deploy/.env`. Day-to-day work (rotating, replacing the ADMIN, the controller's key) is in
+[`docs/runbooks/secrets.md`](runbooks/secrets.md).
+
+On a new node this comes before the apps and the data stores (Postgres takes its password when its
+volume is first created): sections 1, then 4, then 2.2, then the charts (#125) and 3.
+
+### 4.1 The controller, and its key kept safe
+
+```bash
+export KUBECONFIG=~/.kube/paylink-k3s       # with the tunnel open (section 1.4)
+kubectl apply -f deploy/helm/namespace.yaml
+deploy/scripts/sealed-secrets.sh install
+deploy/scripts/sealed-secrets.sh backup-key ~/sealing-key.yaml
+```
+
+Put `~/sealing-key.yaml` in your password manager (as an attached file), then `shred -u` it. Without it,
+a rebuilt node can't open anything in `deploy/sealed/k3s/`. Rebuilding with it: the runbook,
+"The controller's key".
+
+### 4.2 Generate, seal, commit
+
+```bash
+deploy/scripts/sealed-secrets.sh cert k3s       # deploy/sealed/k3s/cert.pem: the public key
+ADMIN_USERNAME=<your e-mail> deploy/scripts/sealed-secrets.sh generate k3s
+```
+
+`generate` shows two things once, then never again: the ADMIN's password and the backups'
+encryption keys. Put both in your password manager before going on. Then:
+
+```bash
+git add deploy/sealed/k3s && git commit -m "Seal the k3s cluster's secrets"
+deploy/scripts/sealed-secrets.sh apply k3s      # each file opened by the controller
+```
+
+### 4.3 Checks
+
+```bash
+kubectl -n paylink get sealedsecrets           # every one SYNCED True
+kubectl -n paylink get secret paylink-db -o jsonpath='{.metadata.ownerReferences[0].kind}'   # SealedSecret
+deploy/scripts/security-scan.sh secrets         # gitleaks: no leaks, the sealed files included
+```
+
+After the apps are installed (section 3.4), `login-check.sh` with the ADMIN from 4.2 shows the
+generated signing key, client registration and database password all work.
+
+Rehearsed on k3d, the whole flow on a fresh cluster (`CLUSTER=sealtest SECRETS=sealed
+deploy/scripts/k3d-up.sh`, `docs/runbooks/local-cluster.md`): the regression suite passed on generated
+secrets, then again after every secret was rotated.
