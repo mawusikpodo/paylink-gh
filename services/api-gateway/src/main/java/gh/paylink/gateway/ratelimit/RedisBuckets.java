@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
  * Token buckets in Redis (Bucket4j), shared by the gateway's limits: transfers per customer (#26)
@@ -42,6 +43,9 @@ public class RedisBuckets implements DisposableBean {
     public RedisBuckets(RateLimitProperties properties) {
         RedisURI uri = RedisURI.create(properties.redisUrl());
         uri.setTimeout(properties.redisTimeout());
+        if (StringUtils.hasText(properties.redisUsername())) {
+            uri.setAuthentication(properties.redisUsername(), properties.redisPassword());
+        }
         this.client = RedisClient.create(uri);
         // Never make a transfer wait long on Redis: connects time out as fast as commands, and while
         // disconnected commands fail at once instead of queueing until Lettuce reconnects.

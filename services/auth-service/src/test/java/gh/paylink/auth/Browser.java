@@ -23,13 +23,26 @@ public final class Browser {
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\"[^>]*value=\"([^\"]+)\"");
 
     private final URI base;
-    private final HttpClient http = HttpClient.newBuilder()
-            .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
+    private final HttpClient http;
 
     public Browser(int port) {
+        this(port, HttpClient.newBuilder()
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build());
+    }
+
+    private Browser(int port, HttpClient http) {
         this.base = URI.create("http://127.0.0.1:" + port + "/");
+        this.http = http;
+    }
+
+    /**
+     * The same browser, cookies and all, talking to the instance on {@code port}: what a load
+     * balancer does when it sends the next request to another pod (#147).
+     */
+    public Browser at(int port) {
+        return new Browser(port, http);
     }
 
     public HttpResponse<String> get(String pathOrUrl) {
@@ -45,16 +58,34 @@ public final class Browser {
 
     /** Fills in the login form, CSRF token included, as a person would. */
     public HttpResponse<String> logIn(String username, String password) {
-        HttpResponse<String> page = get("/login");
-        Matcher csrf = CSRF.matcher(page.body());
-        if (!csrf.find()) {
-            throw new IllegalStateException("No CSRF token on the login page");
-        }
+        return submitLogin(csrfToken(get("/login").body()), username, password);
+    }
+
+    /** Posts the login form with a CSRF token taken from a login page, possibly another instance's. */
+    public HttpResponse<String> submitLogin(String csrf, String username, String password) {
         Map<String, String> form = new LinkedHashMap<>();
         form.put("username", username);
         form.put("password", password);
-        form.put("_csrf", csrf.group(1));
+        form.put("_csrf", csrf);
         return postForm("/login", form);
+    }
+
+    public static String csrfToken(String loginPage) {
+        Matcher csrf = CSRF.matcher(loginPage);
+        if (!csrf.find()) {
+            throw new IllegalStateException("No CSRF token on the login page");
+        }
+        return csrf.group(1);
+    }
+
+    /** The value of a cookie this browser holds, if any. */
+    public String cookie(String name) {
+        return http.cookieHandler()
+                .map(handler -> ((CookieManager) handler).getCookieStore().getCookies().stream()
+                        .filter(cookie -> cookie.getName().equals(name))
+                        .map(java.net.HttpCookie::getValue)
+                        .findFirst().orElse(null))
+                .orElse(null);
     }
 
     public static String location(HttpResponse<?> response) {

@@ -1,0 +1,11 @@
+# Redis users (#147, docs/design/login-sessions.md). Rendered with each user's password hash
+# (sha256, hex) in place of {{gateway}} and {{auth-service}}: by sealed-secrets.sh into the
+# paylink-redis Secret, by k3d-up.sh, and by the integration tests, so what is tested is what runs.
+# Order matters within a line: a later rule overrides an earlier one.
+#
+# default: no password, PING only (the probes). Nothing else is reachable without logging in.
+user default on nopass resetkeys resetchannels -@all +ping
+# api-gateway: the token buckets of #26 and #31. Bucket4j updates them with Lua scripts.
+user gateway on #{{gateway}} resetkeys ~paylink:rate:* ~paylink:quota:* resetchannels -@all +@read +@write +@scripting +@connection -@dangerous
+# auth-service: the login's HTTP sessions (Spring Session's plain repository).
+user auth-service on #{{auth-service}} resetkeys ~paylink:auth:session:* resetchannels -@all +@read +@write +@connection -@dangerous

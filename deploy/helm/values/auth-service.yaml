@@ -6,9 +6,13 @@ env:
   DB_HOST: postgres
   DB_NAME: auth_db
   PAYLINK_AUTH_SIGNING_KEY: /secrets/signing-key/auth-signing-key.pem
+  # The login's sessions (#147), as its own Redis user: those keys and nothing else.
+  REDIS_HOST: redis
+  REDIS_USERNAME: auth-service
 secretEnv:
   DB_USER: {secret: paylink-db, key: username}
   DB_PASSWORD: {secret: paylink-db, key: password}
+  REDIS_PASSWORD: {secret: paylink-redis, key: auth-service}
   TRANSFER_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: transfer-service}
   ONBOARDING_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: onboarding-service}
   NOTIFICATION_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: notification-service}

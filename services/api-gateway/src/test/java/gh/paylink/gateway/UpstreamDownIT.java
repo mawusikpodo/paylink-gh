@@ -28,7 +28,7 @@ class UpstreamDownIT {
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
                 () -> Services.url(Services.AUTH_SERVICE) + "/oauth2/jwks");
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> Services.ISSUER);
-        registry.add("REDIS_URL", () -> "redis://" + Services.REDIS.getHost() + ":" + Services.REDIS.getMappedPort(6379));
+        Services.redis(registry);
     }
 
     @Test

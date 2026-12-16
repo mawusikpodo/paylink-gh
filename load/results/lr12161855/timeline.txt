@@ -1,0 +1,8 @@
+[18:55:49] Run lr12161855: logins against https://login.127.0.0.1.sslip.io while auth-service rolls 3 times
+[18:56:04] rollout restart auth-service (1 of 3)
+[18:56:26] rolled
+[18:56:41] rollout restart auth-service (2 of 3)
+[18:57:02] rolled
+[18:57:17] rollout restart auth-service (3 of 3)
+[18:57:39] rolled
+[18:57:54] logins: 311, failed: 0

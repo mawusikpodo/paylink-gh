@@ -68,13 +68,9 @@ if [[ $STACK == k3d ]]; then
       | kubectl -n paylink create secret generic paylink-auth-admin --from-env-file=/dev/stdin \
           --dry-run=client -o yaml | kubectl apply -f - > /dev/null
     kubectl -n paylink rollout restart deploy/auth-service > /dev/null
+    # No wait for the old pod to go (#147): a login started on it finishes on the new one, since the
+    # sessions are in Redis. Both pods check passwords against the same database.
     kubectl -n paylink rollout status deploy/auth-service --timeout=5m > /dev/null
-    # And the old pod gone: Traefik keeps sending it requests for a moment after the new one is ready,
-    # and a login's session lives in one pod's memory.
-    for _ in $(seq 1 90); do
-      [[ $(kubectl -n paylink get pods -l app.kubernetes.io/name=auth-service --no-headers | wc -l) == 1 ]] && break
-      sleep 1
-    done
   fi
   # The one-time codes: onboarding-service's log, from now on, into the file otp-reader.py reads.
   kubectl -n paylink logs -f deploy/onboarding-service --since=1s > "$work/logs/onboarding-service.log" 2>&1 &

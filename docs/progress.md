@@ -409,6 +409,19 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-16: #147, the login's sessions in Redis.
+  - auth-service keeps its HTTP sessions in Redis (Spring Session), keys `paylink:auth:session:*`,
+    15 minutes. A session it can't read means a new login, not a 500. Redis down: logins get 503,
+    tokens for services keep working (`docs/design/login-sessions.md`).
+  - Redis has users now (`deploy/redis/users.acl.template`). Without a password only PING works. The
+    gateway and auth-service each reach only their own keys. New Secret `paylink-redis`, generated
+    and sealed like the others; the tests run against the same rules (`RedisWithUsers`).
+  - On k3d, logins while auth-service rolled three times: 40 of 380 failed before, 0 of 311 after.
+    The regression suite no longer waits for the old pod.
+  - `k3d-up.sh` installs with `--force-conflicts`, so it works again after `argocd.sh uninstall`.
+  - Found on the way: Argo CD's controller ran out of memory (512 Mi) when all eight apps synced
+    every resource at once, and crash-looped. It now syncs two apps at a time; the same catch-up
+    then peaked at 140 Mi. A merge that changes every app would have hit this (#129).
 - 2026-12-16: #129, merging deploys through Argo CD, built and rehearsed on k3d.
   - CI's new `Deploy (tag commit)` job merges each commit of `main` into `deploy/k3s` and commits
     the new tags. Only apps whose jar changed get one: builds are reproducible now
@@ -528,6 +541,9 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       the `Deploy` job fails and nothing reaches `deploy/k3s` (#129)
 - [ ] Local cluster (#129): Argo CD runs it from Git now; `deploy/scripts/argocd.sh uninstall` before
       going back to `k3d-up.sh apps`
+- [ ] Local cluster (#147): an existing cluster needs the new `paylink-redis` Secret before Redis
+      gets its users: `deploy/scripts/k3d-up.sh data` makes it (already done on this laptop). Locally
+      with the jars, auth-service now needs Redis from compose on 6379
 
 ## Open decisions
 

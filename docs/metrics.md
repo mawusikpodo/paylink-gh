@@ -321,3 +321,27 @@ Rehearsed on k3d (Argo CD 3.6.6), running the images CI published for `main`, fr
 publish (`bb91fe2`: merged 15:27:44, images pushed 15:43:09). Argo CD then needs up to 90 s to see the
 commit, plus the rollout. To be measured on the first three merges after #129, from merge time to
 the new pods ready.
+
+## Phase 5: logins that survive a rollout (#147)
+
+Logins back to back (the full PKCE flow through `https://login.127.0.0.1.sslip.io`,
+`load/login-rollout.sh`) while auth-service rolled three times, on k3d.
+
+| | Before: sessions in the pod (`lr12161847`) | After: sessions in Redis (`lr12161855`) |
+| --- | --- | --- |
+| Logins | 380 | 311 |
+| Failed | **40** (10.5%) | **0** |
+| When they failed | In bursts of about 3 s, one per rollout: while Traefik still sent requests to the old pod | — |
+| Login time, p50 / p95 | 0.31 s / 0.49 s | 0.37 s / 0.56 s |
+
+- Most failures came back to `/login?error` with the session lost; the rest lost the saved
+  authorization request.
+- The regression suite now runs without waiting for the old auth-service pod to go: two runs, 82 and
+  83 requests, 73 assertions, 0 failed. The rate-limit journey ("ten transfer requests, then 429")
+  passed through the gateway's own Redis user.
+- Argo CD catching up eight apps whose every resource had changed: with ten syncs at a time the
+  controller passed its 512 Mi and was OOMKilled 9 times without finishing; with two at a time it
+  peaked at 140 Mi and all ten Applications were Synced and Healthy in about 6 minutes.
+- Redis down: a login gets 503 with "try again in a minute", and service tokens and the JWKS keep
+  working (`SessionsIT`). It happened for real once on k3d: a password with a stray newline made Redis
+  refuse auth-service, and 2,298 logins got a clean 503, none a 500.

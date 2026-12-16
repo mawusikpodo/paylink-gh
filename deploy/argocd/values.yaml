@@ -10,6 +10,12 @@ configs:
   params:
     # TLS ends at the port-forward's tunnel; nothing else reaches the server.
     server.insecure: true
+    # Two syncs at a time, not ten. Each sync applies in the controller's own memory, and eight apps
+    # syncing every resource at once (k3d after Helm had changed them all, #147) went past 512 Mi:
+    # OOMKilled, restarted, resumed, killed again. Two keep it inside ADR 006's 1.0 GB. A deploy that
+    # changes all eight apps rolls them in four pairs instead.
+    controller.operation.processors: "2"
+    controller.status.processors: "4"
   cm:
     # Git is polled every minute (a webhook would need Argo CD public). With jitter, a new commit is
     # seen within about 1.5 minutes.

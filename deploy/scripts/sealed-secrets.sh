@@ -36,11 +36,12 @@ declare -A USERS=(
   [paylink-auth-admin]="auth-service"
   [paylink-momo-webhook]="transfer-service momo-simulator"
   [paylink-onboarding-otp]="onboarding-service"
+  [paylink-redis]="redis api-gateway auth-service"
   [paylink-backup-crypt]="(the backup CronJob)"
   [paylink-backup-store]="(the backup CronJob)"
 )
 GENERATED=(paylink-db paylink-auth-clients paylink-auth-signing-key paylink-auth-admin paylink-momo-webhook
-           paylink-onboarding-otp paylink-backup-crypt)
+           paylink-onboarding-otp paylink-backup-crypt paylink-redis)
 
 work=$(mktemp -d); chmod 700 "$work"
 trap 'find "$work" -type f -exec shred -u {} + 2>/dev/null; rm -rf "$work"' EXIT
@@ -77,6 +78,10 @@ values() {
       printf 'username=%s\npassword=%s\n' "$ADMIN_USERNAME" "$(hex 16)" > "$f" ;;
     paylink-momo-webhook) printf 'secret=%s\n' "$(hex 32)" > "$f" ;;
     paylink-onboarding-otp) printf 'key=%s\n' "$(hex 32)" > "$f" ;;
+    paylink-redis)
+      # A password per Redis user, and the ACL file Redis loads, which holds only their hashes (#147).
+      mkdir "$f.d"; printf '%s' "$(hex 32)" > "$f.d/gateway"; printf '%s' "$(hex 32)" > "$f.d/auth-service"
+      deploy/redis/render-acl.sh "$f.d" ;;
     paylink-backup-crypt) printf 'passphrase=%s\nsalt=%s\n' "$(hex 32)" "$(hex 32)" > "$f" ;;
     paylink-backup-store) die "paylink-backup-store holds the bucket's keys from Oracle: '$0 import <env> paylink-backup-store <file>' (docs/deploy.md 2.2)" ;;
     *) die "Unknown secret $s. Known: ${!USERS[*]}" ;;
@@ -121,8 +126,15 @@ wait_unsealed() {
 # the limit ("too many clients"), and #128 restarted them one by one.
 restart_users() {
   local d deploys=()
+  # Redis reads its users only when it starts: it goes first, then the apps with the new passwords.
+  # In between, the gateway's limits are off (it fails open) and logins get 503: seconds.
+  if [[ " ${USERS[$1]} " == *" redis "* ]]; then
+    kubectl -n "$NS" rollout restart statefulset/redis > /dev/null
+    kubectl -n "$NS" rollout status statefulset/redis --timeout=5m > /dev/null
+    log "  redis restarted"
+  fi
   for d in ${USERS[$1]}; do
-    [[ $d == "(the"* || $d == postgres ]] && continue
+    [[ $d == "(the"* || $d == postgres || $d == redis ]] && continue
     kubectl -n "$NS" get deploy "$d" > /dev/null 2>&1 && deploys+=("$d")
   done
   for d in "${deploys[@]}"; do kubectl -n "$NS" rollout restart "deploy/$d" > /dev/null; done
