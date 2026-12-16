@@ -49,9 +49,12 @@ watch() {
   declare -A pending=()   # tag commit -> "pr commit tagged apps..."
   log "Watching $BRANCH; $seen recorded, stopping at $want"
   while (( seen < want )); do
-    sha=$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$BRANCH" | cut -f1)
+    # It runs for hours: a network blip (DNS, GitHub) is retried on the next round, not fatal.
+    sha=$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$BRANCH" 2>/dev/null | cut -f1) || sha=""
     if [[ -n $sha && $sha != "$last" ]]; then
-      git fetch -q origin "$BRANCH"
+      if ! git fetch -q origin "$BRANCH" 2>/dev/null; then
+        log "fetch failed, retrying"; sleep 15; continue
+      fi
       local c
       for c in $(git rev-list --first-parent ${last:+"$last.."}FETCH_HEAD -- deploy/helm/environments/k3s/images.yaml | head -20); do
         [[ -z $last ]] && break          # the first look only sets the starting point
@@ -75,7 +78,9 @@ watch() {
       ready=$(ready_time "$source" "${app_arr[@]}")
       [[ -n $ready ]] || continue
       local merged=""
-      [[ -n $pr ]] && merged=$(gh api "repos/$REPO/pulls/$pr" --jq .merged_at)
+      if [[ -n $pr ]] && ! merged=$(gh api "repos/$REPO/pulls/$pr" --jq .merged_at 2>/dev/null); then
+        log "#$pr: GitHub unreachable, retrying"; continue
+      fi
       local m t r; t=$(secs "$tagged"); r=$(secs "$ready")
       if [[ -n $merged ]]; then m=$(secs "$merged"); else m=$t; fi
       printf '%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\n' "${pr:--}" "${source:0:7}" "${apps_list// /,}" \
