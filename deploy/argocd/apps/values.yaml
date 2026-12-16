@@ -1,0 +1,31 @@
+# Which environment these Applications deploy: deploy/helm/environments/<environment>/.
+environment: k3s
+
+repoURL: https://github.com/mawusikpodo/paylink-gh.git
+# The charts and values: main, which only takes reviewed PRs.
+chartRevision: main
+# The image tags: environments/<imagesEnvironment>/images.yaml on this branch, written by CI (#129).
+deployBranch: deploy/k3s
+# Defaults to environment. A k3d rehearsal sets k3s, to run exactly the tags k3s runs.
+imagesEnvironment: ""
+
+apps: [api-gateway, auth-service, account-service, transfer-service, onboarding-service,
+       notification-service, momo-simulator, ghipss-simulator]
+
+# Also managed from Git: the data stores, the edge (issuers, redirect) and the sealed secrets
+# (deploy/sealed/<environment>).
+data: true
+edge: true
+sealedSecrets: true
+
+# Extra Helm values for every app, after all the files (a local rehearsal pulls the published
+# images instead of k3d's own).
+appValues: {}
+
+syncPolicy:
+  automated:
+    prune: true
+    selfHeal: true
+  retry:
+    limit: 5
+    backoff: {duration: 10s, factor: 2, maxDuration: 3m}

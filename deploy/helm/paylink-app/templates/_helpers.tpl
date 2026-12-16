@@ -9,13 +9,19 @@ app.kubernetes.io/part-of: paylink
 
 {{- define "paylink.labels" -}}
 {{ include "paylink.selectorLabels" . }}
-app.kubernetes.io/version: {{ .Values.image.tag | default "unset" | trunc 63 | quote }}
+app.kubernetes.io/version: {{ include "paylink.tag" . | default "unset" | trunc 63 | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end -}}
 
+{{- /* The app's tag: its entry in imageTags (environments/<env>/images.yaml on the deploy branch,
+       written by CI, #129), else image.tag. */ -}}
+{{- define "paylink.tag" -}}
+{{- index (.Values.imageTags | default dict) (include "paylink.name" .) | default .Values.image.tag -}}
+{{- end -}}
+
 {{- define "paylink.image" -}}
-{{- $tag := required "values: image.tag is required" .Values.image.tag -}}
+{{- $tag := include "paylink.tag" . | required "values: no image tag (imageTags.<name> or image.tag)" -}}
 {{- with .Values.image.registry }}{{ . }}/{{ end }}paylink-{{ include "paylink.name" . }}:{{ $tag }}
 {{- end -}}
 

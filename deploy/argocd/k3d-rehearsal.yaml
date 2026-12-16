@@ -1,0 +1,12 @@
+# Extra values for deploy/argocd/apps when Argo CD runs on k3d (ROOT_VALUES for argocd.sh install):
+# the k3d settings, with the tags and images k3s runs, pulled from GHCR (docs/runbooks/local-cluster.md).
+imagesEnvironment: k3s
+# Edge needs Pebble's CA, which k3d-up.sh passes at install; k3d's sealed secrets are not in Git.
+edge: false
+sealedSecrets: false
+appValues:
+  image:
+    registry: ghcr.io/mawusikpodo
+  networkPolicy:
+    # The node, and k3d's Docker network for account-service's NodePort (k3d-up.sh does the same).
+    allowCidrs: [10.42.0.1/32, 172.24.0.0/16]

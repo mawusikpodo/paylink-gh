@@ -39,6 +39,10 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Reproducible builds (ADR 006, #129): every entry in every jar gets this time, so the same
+             sources give the same bytes, and CI redeploys only the apps whose jar changed. Fixed,
+             not the commit's time, which would differ on every merge. -->
+        <project.build.outputTimestamp>2026-12-11T00:00:00Z</project.build.outputTimestamp>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <springdoc.version>3.2.1</springdoc.version>
         <!-- Spring Cloud Gateway 5.1 was built against 8.22; Dependabot moves it (#97). No BOM manages it. -->

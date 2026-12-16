@@ -1,6 +1,6 @@
 # The k3s node (ADR 006): every app, on top of its values/<app>.yaml. Resources are the apps' own,
-# ADR 006's budget. The image tag comes from environments/k3s/images.yaml on the deploy/k3s branch
-# (#129); until then, pass --set image.tag=<commit>.
+# ADR 006's budget. The image tags come from environments/k3s/images.yaml on the deploy/k3s branch,
+# which CI writes and Argo CD reads (#129).
 image:
   registry: ghcr.io/mawusikpodo
 

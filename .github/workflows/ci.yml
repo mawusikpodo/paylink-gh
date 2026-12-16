@@ -426,6 +426,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      content-keys: ${{ steps.keys.outputs.keys }}
     steps:
       - uses: actions/checkout@v7
 
@@ -445,6 +447,13 @@ jobs:
 
       - name: Build the jars
         run: ./mvnw -B -ntp clean package -DskipTests
+
+      # Each app's content: its jar (reproducible) and the Dockerfile. The deploy job bumps only the
+      # apps whose content changed.
+      - name: Content keys
+        id: keys
+        run: |
+          { echo "keys<<EOF"; deploy/scripts/deploy-images.sh keys; echo "EOF"; } >> "$GITHUB_OUTPUT"
 
       # The image's security-update step runs on the target platform: arm64 under emulation here.
       - uses: docker/setup-qemu-action@v4
@@ -477,3 +486,38 @@ jobs:
             ref=ghcr.io/$OWNER/paylink-$app:$GITHUB_SHA
             echo "- \`$ref\` \`$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')\`"
           done | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Merging deploys (#129, ADR 006): the published tags of the apps that changed go on the
+  # deploy/k3s branch, and Argo CD rolls them out. The only job that can write to the repository;
+  # a ruleset lets nothing else push to deploy/*.
+  deploy:
+    name: Deploy (tag commit)
+    needs: publish-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One at a time, in order; the script also ignores a merge older than what is deployed.
+    concurrency:
+      group: deploy-k3s
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The history of main, to tell whether this commit is older than the deployed one.
+          fetch-depth: 0
+
+      - name: Commit the image tags to deploy/k3s
+        env:
+          KEYS: ${{ needs.publish-images.outputs.content-keys }}
+          DEPLOY_BRANCH: deploy/k3s
+          ENVIRONMENT: k3s
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$KEYS" > "$RUNNER_TEMP/keys.txt"
+          # The PR that merged this commit (a subject's "(#N)" may name the issue instead).
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty' || true)
+          deploy/scripts/deploy-images.sh bump "$RUNNER_TEMP/keys.txt" "$GITHUB_SHA" "$pr" | tee -a "$GITHUB_STEP_SUMMARY"
