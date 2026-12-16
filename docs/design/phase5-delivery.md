@@ -404,7 +404,7 @@ the bytes CI tested on `main`.
   conflicts once a later deploy has rewritten the file. And a revert would be undone by the next
   merge, which sees an unchanged app and a different key. `deploy-images.sh rollback <app>` puts the
   previous tag back and keeps the bad build's key, so later merges leave the app alone until its
-  content changes. It runs as the "Roll back" workflow, so only workflows push to `deploy/*`.
+  content changes. It runs as the "Roll back" workflow, so only the workflows' deploy key pushes to `deploy/*`.
 - **One root Application, the rest from Git.** `argocd.sh install` applies `paylink`, which
   renders `deploy/argocd/apps`: an Application per app, plus the data stores, the edge and the
   sealed secrets. The data stores and secrets have no deletion finalizer, and the secrets are never

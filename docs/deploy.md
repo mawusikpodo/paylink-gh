@@ -344,25 +344,34 @@ commits `deploy/helm/environments/k3s/images.yaml`. Only the apps whose jar chan
 (`deploy/scripts/deploy-images.sh`). Argo CD sees the commit within about 90 s and rolls those apps
 one pod at a time. A pod that never gets ready never takes traffic.
 
-### 5.1 The branch rule (once, in GitHub)
+### 5.1 The branch rule and the deploy key (once, in GitHub)
 
-Only workflows may write to `deploy/*`: no person, no force push, no deletion. Settings → Rules →
-Rulesets → New branch ruleset:
-
-- Name `deploy branches`, enforcement Active, target `deploy/*`.
-- Bypass list: the "GitHub Actions" app.
-- Rules: Restrict updates, Restrict deletions, Block force pushes.
-
-Or the same through the API:
+Only the workflows may write to `deploy/*`: no person, no force push, no deletion. On a personal
+repository GitHub doesn't offer the Actions app as a ruleset bypass, so the workflows push with a
+deploy key, and the ruleset lets deploy keys past. The ruleset `deploy branches` (created 2026-12-16):
 
 ```bash
 gh api -X POST repos/mawusikpodo/paylink-gh/rulesets --input - <<'JSON'
 {"name": "deploy branches", "target": "branch", "enforcement": "active",
  "conditions": {"ref_name": {"include": ["refs/heads/deploy/*"], "exclude": []}},
- "bypass_actors": [{"actor_id": 15368, "actor_type": "Integration", "bypass_mode": "always"}],
+ "bypass_actors": [{"actor_type": "DeployKey", "bypass_mode": "always"}],
  "rules": [{"type": "update"}, {"type": "deletion"}, {"type": "non_fast_forward"}]}
 JSON
 ```
+
+The deploy key, with write access. Its private half goes only into the secret `DEPLOY_BRANCH_KEY`,
+which the `Deploy` and `Roll back` jobs use. Then it is shredded:
+
+```bash
+ssh-keygen -q -t ed25519 -N "" -C "paylink deploy/* (workflows only)" -f dk
+gh api -X POST repos/mawusikpodo/paylink-gh/keys -f title="deploy branches (CI workflows)" \
+  -f key="$(cat dk.pub)" -F read_only=false
+gh secret set DEPLOY_BRANCH_KEY -R mawusikpodo/paylink-gh < dk
+shred -u dk && rm dk.pub
+```
+
+Without the secret, the `Deploy` job fails with "Secret DEPLOY_BRANCH_KEY is missing"; the images
+are still published. To replace the key: delete it under Settings → Deploy keys, then run the above.
 
 ### 5.2 Install
 

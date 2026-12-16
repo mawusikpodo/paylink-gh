@@ -31,11 +31,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: read
     steps:
+      # Pushes go through a deploy key: the deploy/* ruleset lets deploy keys past and nothing else
+      # (GitHub doesn't offer the Actions app as a bypass on a personal repository).
+      - name: The deploy key is set
+        env:
+          KEY: ${{ secrets.DEPLOY_BRANCH_KEY }}
+        run: |
+          [[ -n $KEY ]] || { echo "::error::Secret DEPLOY_BRANCH_KEY is missing (docs/deploy.md 5.1)"; exit 1; }
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_BRANCH_KEY }}
 
       - name: Put back the previous tag
         env:

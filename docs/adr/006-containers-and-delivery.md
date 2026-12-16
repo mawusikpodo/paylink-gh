@@ -102,7 +102,8 @@ Three facts have changed since the plan was written, and they shape this decisio
       to write to it. Merging `main` into the branch keeps one repository and the workflow's own
       token, and a chart change still reaches the cluster only through a reviewed PR on `main`.
     - The workflow commits to a separate branch because `main` only takes reviewed PRs. A ruleset on
-      `deploy/*` lets only workflows push to it.
+      `deploy/*` lets only a deploy key push to it, and only the workflows hold that key (GitHub
+      doesn't offer the Actions app as a bypass on a personal repository).
     - Argo CD Image Updater is not used: it is one more controller in 12 GB, and the job that built
       the image already knows its tag.
 11. **Only what changed is redeployed.** Builds are reproducible: `project.build.outputTimestamp` in

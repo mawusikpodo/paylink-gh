@@ -488,8 +488,8 @@ jobs:
           done | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Merging deploys (#129, ADR 006): the published tags of the apps that changed go on the
-  # deploy/k3s branch, and Argo CD rolls them out. The only job that can write to the repository;
-  # a ruleset lets nothing else push to deploy/*.
+  # deploy/k3s branch, and Argo CD rolls them out. It pushes with the deploy key; a ruleset lets
+  # nothing else push to deploy/*.
   deploy:
     name: Deploy (tag commit)
     needs: publish-images
@@ -500,13 +500,22 @@ jobs:
       group: deploy-k3s
       cancel-in-progress: false
     permissions:
-      contents: write
+      contents: read
       pull-requests: read
     steps:
+      # Pushes go through a deploy key: the deploy/* ruleset lets deploy keys past and nothing else
+      # (GitHub doesn't offer the Actions app as a bypass on a personal repository).
+      - name: The deploy key is set
+        env:
+          KEY: ${{ secrets.DEPLOY_BRANCH_KEY }}
+        run: |
+          [[ -n $KEY ]] || { echo "::error::Secret DEPLOY_BRANCH_KEY is missing (docs/deploy.md 5.1)"; exit 1; }
+
       - uses: actions/checkout@v7
         with:
           # The history of main, to tell whether this commit is older than the deployed one.
           fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_BRANCH_KEY }}
 
       - name: Commit the image tags to deploy/k3s
         env:
