@@ -1,0 +1,6 @@
+apiVersion: v2
+name: paylink-data
+description: PayLink's data stores, Postgres, Redis and Kafka, as plain StatefulSets (ADR 006)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

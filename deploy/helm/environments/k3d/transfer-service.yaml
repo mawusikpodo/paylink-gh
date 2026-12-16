@@ -1,0 +1,3 @@
+env:
+  # GhIPSS sends no callbacks: check SENT bank transfers every 2 s, not 15 (as regression/run.sh does).
+  GHIPSS_POLL_INTERVAL: 2s

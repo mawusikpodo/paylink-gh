@@ -1,0 +1,22 @@
+# ghipss-simulator: the interbank switch (name enquiry, transfers, status checks).
+name: ghipss-simulator
+ports:
+  http: 8086
+  management: 8186
+probes:
+  path: /admin/health
+env:
+  DB_HOST: postgres
+  DB_NAME: ghipss_db
+  PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
+secretEnv:
+  DB_USER: {secret: paylink-db, key: username}
+  DB_PASSWORD: {secret: paylink-db, key: password}
+resources:
+  requests:
+    cpu: 50m
+    memory: 288Mi
+  limits:
+    memory: 384Mi
+networkPolicy:
+  allowFrom: [transfer-service]

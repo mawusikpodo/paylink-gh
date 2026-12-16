@@ -1,0 +1,8 @@
+[17:52:07] Run ro1215175159: 40 customers for 3m; rolling: api-gateway account-service transfer-service
+[17:52:37] rollout restart api-gateway
+[17:52:48]   api-gateway rolled
+[17:53:08] rollout restart account-service
+[17:53:23]   account-service rolled
+[17:53:43] rollout restart transfer-service
+[17:53:59]   transfer-service rolled
+requests: 7798, dropped: 40, rate-limited: 0, p95: 69 ms, max: 2582 ms

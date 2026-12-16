@@ -1,0 +1,30 @@
+# transfer-service: transfers, the rails, the outbox to Kafka.
+name: transfer-service
+ports:
+  http: 8082
+env:
+  DB_HOST: postgres
+  DB_NAME: transfer_db
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
+  PAYLINK_AUTH_URL: http://auth-service:9000
+  ACCOUNT_SERVICE_URL: http://account-service:8081
+  MOMO_URL: http://momo-simulator:8085
+  GHIPSS_URL: http://ghipss-simulator:8086
+secretEnv:
+  DB_USER: {secret: paylink-db, key: username}
+  DB_PASSWORD: {secret: paylink-db, key: password}
+  TRANSFER_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: transfer-service}
+  MOMO_WEBHOOK_SECRET: {secret: paylink-momo-webhook, key: secret}
+# ADR 006: 768 MB (#121's measurements: 270 MB off-heap under load).
+resources:
+  requests:
+    cpu: 100m
+    memory: 576Mi
+  limits:
+    memory: 768Mi
+hpa:
+  enabled: true
+networkPolicy:
+  # The gateway; momo-simulator's signed callbacks.
+  allowFrom: [api-gateway, momo-simulator]

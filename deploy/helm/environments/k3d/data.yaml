@@ -1,0 +1,14 @@
+# Local k3d: the data stores, smaller.
+postgres:
+  storage: 2Gi
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 512Mi}
+kafka:
+  storage: 2Gi
+  heap: 384m
+  resources:
+    requests: {cpu: 50m, memory: 512Mi}
+    limits: {memory: 768Mi}
+networkPolicy:
+  allowCidrs: [10.42.0.1/32]

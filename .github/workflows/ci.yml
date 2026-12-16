@@ -288,6 +288,36 @@ jobs:
           path: target/security/gitleaks.json
           if-no-files-found: ignore
 
+  # ADR 006, #125: the Helm charts. helm lint, then every app rendered for k3d and for k3s and
+  # checked against Kubernetes' schemas (kubeconform, strict). The rendered manifests are kept, so a
+  # chart change can be reviewed as the objects it produces.
+  helm:
+    name: Helm charts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/paylink-tools/helm-*
+            ~/.cache/paylink-tools/kubectl-*
+            ~/.cache/paylink-tools/k3d-*
+            ~/.cache/paylink-tools/kubeconform-*
+          key: k8s-tools-${{ hashFiles('deploy/scripts/k8s-tools.sh') }}
+
+      - name: Lint, render and validate
+        run: deploy/scripts/helm-check.sh
+
+      - name: Upload the rendered manifests
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: helm-manifests
+          path: target/helm/
+          if-no-files-found: ignore
+
   # ADR 006, #123: the eight images, built from freshly packaged jars and scanned with the jars'
   # rule (HIGH or CRITICAL with a fix fails, .trivyignore.yaml honoured). This adds the JRE base's
   # OS packages to what the dependency scan covers. Scanned for amd64; the arm64 images share the
@@ -390,7 +420,7 @@ jobs:
   publish-images:
     name: Publish images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, unit-tests, integration-tests, coverage, dependency-scan, secret-scan, image-scan, image-smoke]
+    needs: [lint, unit-tests, integration-tests, coverage, dependency-scan, secret-scan, helm, image-scan, image-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

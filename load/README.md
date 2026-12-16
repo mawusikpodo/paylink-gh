@@ -68,3 +68,15 @@ peaks are added to `measure.txt`. `IMAGE_JAVA_OPTS` adds JVM flags, for example
 `-XX:NativeMemoryTracking=summary -XX:+UnlockDiagnosticVMOptions -XX:+PrintNMTStatistics`: the
 containers stop gracefully, so the breakdown lands at the end of `logs/<service>.log` under
 `load/.work/<run>/`.
+
+## Requests dropped during a deploy (#125)
+
+`load/rollout.sh` runs on the local cluster (`docs/runbooks/local-cluster.md`). Each of 40 customers
+reads their balance through the gateway every second, and sends a GHS 1.00 wallet transfer every
+8th second, under the gateway's limit. Meanwhile api-gateway, account-service and transfer-service
+are rolled one after another. Nothing is retried. A 5xx, a closed connection or a timeout counts as
+dropped, and k6 fails the run if anything was (`load/rollout.js`).
+
+`ROLL`, `CUSTOMERS` and `DURATION` change what is rolled and for how long. Results go to
+`results/ro<run>/`: `timeline.txt` (when each rollout started and finished, plus the totals) and
+`k6.txt` (every dropped request, with its time).

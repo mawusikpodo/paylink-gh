@@ -1,0 +1,26 @@
+# auth-service: the authorization server (logins, tokens, the signing keys' JWKS).
+name: auth-service
+ports:
+  http: 9000
+env:
+  DB_HOST: postgres
+  DB_NAME: auth_db
+  PAYLINK_AUTH_SIGNING_KEY: /secrets/signing-key/auth-signing-key.pem
+secretEnv:
+  DB_USER: {secret: paylink-db, key: username}
+  DB_PASSWORD: {secret: paylink-db, key: password}
+  TRANSFER_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: transfer-service}
+  ONBOARDING_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: onboarding-service}
+  NOTIFICATION_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: notification-service}
+  DEMO_PARTNER_CLIENT_SECRET: {secret: paylink-auth-clients, key: demo-partner, optional: true}
+  # An ADMIN created at start-up if it does not exist (the regression suite's, locally).
+  PAYLINK_ADMIN_USERNAME: {secret: paylink-auth-admin, key: username, optional: true}
+  PAYLINK_ADMIN_PASSWORD: {secret: paylink-auth-admin, key: password, optional: true}
+secretFiles:
+  - secret: paylink-auth-signing-key
+    mountPath: /secrets/signing-key
+networkPolicy:
+  # Every service fetches the JWKS; the clients get tokens; the login is public (#127).
+  allowFrom: [api-gateway, account-service, transfer-service, onboarding-service,
+              notification-service, momo-simulator, ghipss-simulator]
+  allowIngressController: true

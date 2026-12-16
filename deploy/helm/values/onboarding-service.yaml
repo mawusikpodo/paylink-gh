@@ -1,0 +1,23 @@
+# onboarding-service: sign-up, one-time codes, KYC documents.
+name: onboarding-service
+ports:
+  http: 8083
+env:
+  DB_HOST: postgres
+  DB_NAME: onboarding_db
+  PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
+  PAYLINK_AUTH_URL: http://auth-service:9000
+  ACCOUNT_SERVICE_URL: http://account-service:8081
+  ONBOARDING_DOCUMENTS_DIR: /data/documents
+secretEnv:
+  DB_USER: {secret: paylink-db, key: username}
+  DB_PASSWORD: {secret: paylink-db, key: password}
+  ONBOARDING_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: onboarding-service}
+  ONBOARDING_OTP_KEY: {secret: paylink-onboarding-otp, key: key}
+# The KYC documents (Ghana Card, selfie) are files, so they need a volume (ADR 006).
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 1Gi
+networkPolicy:
+  allowFrom: [api-gateway]

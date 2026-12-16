@@ -1,0 +1,83 @@
+# Defaults for one PayLink application. Each app's values live in deploy/helm/values/<app>.yaml and
+# each environment's in deploy/helm/environments/<env>/; install with all three, in that order
+# (deploy/scripts/k3d-up.sh shows how).
+
+# The application's name: api-gateway, auth-service, ... It names every object and the image.
+name: ""
+
+image:
+  # Images are <registry>/paylink-<name>:<tag>. An empty registry means a local image (k3d).
+  registry: ghcr.io/mawusikpodo
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicas: 1
+
+# Extra annotations on the pods (k3d-up.sh puts the local image's ID here, so a rebuild rolls them).
+podAnnotations: {}
+
+ports:
+  # The port the app serves on.
+  http: 8080
+  # Actuator's own port, if the app has one (management.server.port); empty if it shares http.
+  management: null
+
+probes:
+  # Actuator's health path on the probe port: /actuator/health, or /admin/health where the app moved
+  # Actuator. Liveness and readiness are its two groups.
+  path: /actuator/health
+  # A cold start on 2 OCPUs, with eight JVMs starting at once, can take minutes: 60 x 5 s.
+  startupFailureThreshold: 60
+
+# The time a terminating pod keeps serving while Services and the gateway stop sending to it, then
+# Spring Boot's graceful shutdown finishes the requests in flight.
+preStopSleepSeconds: 10
+terminationGracePeriodSeconds: 45
+
+# Plain settings, into the app's ConfigMap. commonEnv comes from the environment's values (issuer,
+# web origin); env from the app's own values file. env wins on a clash.
+commonEnv: {}
+env: {}
+
+# Secrets, one key each, as environment variables: VAR: {secret: <Secret name>, key: <key>}.
+# Optional ones (optional: true) may be missing. Secrets are made per environment: k3d-secrets.sh
+# locally, Sealed Secrets on k3s (#128). Charts never contain a secret's value.
+secretEnv: {}
+
+# Secrets mounted as files: [{secret: <name>, mountPath: <dir>}], read-only, owner group only.
+secretFiles: []
+
+# A persistent volume, for an app that keeps files (onboarding-service's documents).
+persistence:
+  enabled: false
+  mountPath: /data
+  size: 1Gi
+  storageClass: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 512Mi
+
+# One to two replicas on CPU, for the apps ADR 006 names (api-gateway, transfer-service).
+hpa:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 2
+  cpuUtilization: 75
+
+service:
+  # Set to reach the app on the node's port (local k3d only; on k3s, ingress does it, #127).
+  nodePort: null
+
+networkPolicy:
+  enabled: true
+  # The apps that may call this one on its http port, by name.
+  allowFrom: []
+  # Whether the ingress controller (Traefik) may reach it: the gateway and the login only.
+  allowIngressController: false
+  # Where outside traffic arrives from when it is not through Traefik: the node, for a NodePort or
+  # the kubelet's probes. Set per environment.
+  allowCidrs: []

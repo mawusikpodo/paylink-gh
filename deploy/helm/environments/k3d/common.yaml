@@ -1,0 +1,29 @@
+# Local k3d (docs/deploy.md, "Local cluster"): every app, on top of its values/<app>.yaml.
+# Images are built locally (build-images.sh) and imported into the cluster, never pulled.
+image:
+  registry: ""
+  tag: local
+  pullPolicy: Never
+
+commonEnv:
+  # The issuer is the URL a client sees: the laptop reaches auth-service on localhost:9000 (a
+  # NodePort). Services fetch the keys in-cluster (PAYLINK_AUTH_JWKS_URI) and only compare this name.
+  PAYLINK_AUTH_ISSUER: http://localhost:9000
+  PAYLINK_WEB_ORIGIN: http://localhost:5173
+
+# Smaller than ADR 006's budget, to fit beside a desktop: about 5 GB in all. The heap is still
+# half the limit. Measurements (docs/metrics.md) come from the k3s budget, not from these.
+resources:
+  requests:
+    cpu: 50m
+    memory: 320Mi
+  limits:
+    memory: 448Mi
+
+hpa:
+  enabled: false
+
+networkPolicy:
+  # The node's address on the pod network, where the kubelet's probes come from. k3d-up.sh adds
+  # k3d's Docker network for the apps with a nodePort (gateway, auth, account).
+  allowCidrs: [10.42.0.1/32]
