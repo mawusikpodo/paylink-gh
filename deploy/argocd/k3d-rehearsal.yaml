@@ -7,6 +7,8 @@ sealedSecrets: false
 appValues:
   image:
     registry: ghcr.io/mawusikpodo
+    # k3d-up.sh imports its images and never pulls (environments/k3d/common.yaml).
+    pullPolicy: IfNotPresent
   networkPolicy:
     # The node, and k3d's Docker network for account-service's NodePort (k3d-up.sh does the same).
     allowCidrs: [10.42.0.1/32, 172.24.0.0/16]

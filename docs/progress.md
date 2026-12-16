@@ -409,6 +409,19 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-16: #129, merging deploys through Argo CD, built and rehearsed on k3d.
+  - CI's new `Deploy (tag commit)` job merges each commit of `main` into `deploy/k3s` and commits
+    the new tags. Only apps whose jar changed get one: builds are reproducible now
+    (`project.build.outputTimestamp`). A late job can't deploy older code.
+  - `deploy/scripts/argocd.sh` installs Argo CD 3.6.6 and a root Application. That renders
+    `deploy/argocd/apps`: one Application per app, plus the data stores, the edge and the sealed
+    secrets, synced automatically with self-heal.
+  - Changed from ADR 006: Argo CD refuses two revisions of one repository, so the branch carries
+    `main` as well as the tags. Rollback is the "Roll back" workflow, not `git revert`. Decisions
+    10 and 12 amended.
+  - On k3d, against the images published for `main`, the suite passed. A deploy that never got
+    ready dropped 0 of 15,961 requests. Self-heal took about 1 s; a rollback 85 s.
+  - Left: the `deploy/*` ruleset (deploy.md 5.1), and merge-to-running timed on three real merges.
 - 2026-12-16: #149, connection pools sized to fit a full rollout.
   - Measured with `load/connections.sh` (busy connections per database every 200 ms) during the p3
     load on images and on k3d.
@@ -510,6 +523,9 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
       https://api.127.0.0.1.sslip.io and https://login.127.0.0.1.sslip.io. Run `deploy/scripts/k3d-up.sh`
       (adds ports 443 and 8000 to the existing cluster), then `k3d-up.sh edge` after each
       `k3d cluster start`. Trust `~/.kube/paylink-k3d-ca.pem` in Postman or the browser
+- [ ] Create the `deploy/*` ruleset (docs/deploy.md 5.1) so only workflows push there (#129)
+- [ ] Local cluster (#129): Argo CD runs it from Git now; `deploy/scripts/argocd.sh uninstall` before
+      going back to `k3d-up.sh apps`
 
 ## Open decisions
 

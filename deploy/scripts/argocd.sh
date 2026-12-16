@@ -5,6 +5,7 @@
 #   deploy/scripts/argocd.sh status            # every Application: sync, health, what it runs
 #   deploy/scripts/argocd.sh password          # the admin password, for the UI
 #   deploy/scripts/argocd.sh ui                # the UI on https://localhost:8443 (port-forward)
+#   deploy/scripts/argocd.sh uninstall         # Argo CD gone; everything it deployed keeps running
 #
 # install applies one Application by hand: "paylink", which renders deploy/argocd/apps for the
 # environment from the deploy branch. That chart makes one Application per app, plus the data
@@ -57,6 +58,18 @@ YAML
   log "Applied. Watch it: $0 status"
 }
 
+uninstall() {
+  local app
+  # Without their finalizers, deleting the Applications leaves what they deployed in place.
+  for app in $(kubectl -n argocd get applications.argoproj.io -o name 2> /dev/null); do
+    kubectl -n argocd patch "$app" --type merge -p '{"metadata":{"finalizers":null}}' > /dev/null
+  done
+  kubectl -n argocd delete applications.argoproj.io --all --wait > /dev/null 2>&1 || true
+  helm uninstall argocd -n argocd --wait > /dev/null 2>&1 || true
+  kubectl delete namespace argocd --wait > /dev/null 2>&1 || true
+  log "Argo CD removed; the apps are as it left them"
+}
+
 status() {
   kubectl -n argocd get applications.argoproj.io \
     -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISIONS:.status.sync.revisions,IMAGES:.status.summary.images'
@@ -65,8 +78,9 @@ status() {
 case ${1:-} in
   install) [[ $# == 2 ]] || { echo "usage: $0 install <env>" >&2; exit 2; }; install "$2" ;;
   status) status ;;
+  uninstall) uninstall ;;
   password) kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo ;;
   ui) log "https://localhost:8443 (user admin, '$0 password'); Ctrl-C to stop"
       kubectl -n argocd port-forward svc/argocd-server 8443:443 ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

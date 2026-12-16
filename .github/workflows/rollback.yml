@@ -1,0 +1,57 @@
+# Roll one app back on the cluster (#129, docs/deploy.md section 5): puts back the app's previous
+# image tag on deploy/k3s, and Argo CD rolls it. CI then leaves the app there until its content
+# changes (the fix, or a revert of the bad PR on main). A workflow, not a push from a laptop: only
+# workflows write to deploy/* (the branch ruleset).
+name: Roll back
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: The app to roll back
+        required: true
+        type: choice
+        options: [api-gateway, auth-service, account-service, transfer-service, onboarding-service,
+                  notification-service, momo-simulator, ghipss-simulator]
+      tag:
+        description: The commit to go back to (empty for the one before the current)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-k3s
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Roll back ${{ inputs.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Put back the previous tag
+        env:
+          APP: ${{ inputs.app }}
+          TAG: ${{ inputs.tag }}
+          DEPLOY_BRANCH: deploy/k3s
+          ENVIRONMENT: k3s
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          if [[ -n $TAG ]]; then
+            [[ $TAG =~ ^[0-9a-f]{40}$ ]] || { echo "::error::tag must be a full commit id"; exit 1; }
+            # A tag from the branch's history was published by CI; a typed one may not exist, and
+            # its pod could never start (the old one would keep serving, but nothing would change).
+            docker buildx imagetools inspect "ghcr.io/$GITHUB_REPOSITORY_OWNER/paylink-$APP:$TAG" > /dev/null \
+              || { echo "::error::no image paylink-$APP:$TAG"; exit 1; }
+          fi
+          deploy/scripts/deploy-images.sh rollback "$APP" ${TAG:+"$TAG"} | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Requested by $GITHUB_ACTOR" >> "$GITHUB_STEP_SUMMARY"

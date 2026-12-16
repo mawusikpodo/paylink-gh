@@ -301,3 +301,23 @@ idle).
 - CV line: "Measured each service's database connection use under load and sized the pools from it.
   A full simultaneous redeploy went from 91 refused connections and crash-looping pods to none, and a
   CI check now keeps the pools within Postgres's limit."
+
+## Phase 5: merging deploys, through Argo CD (#129)
+
+Rehearsed on k3d (Argo CD 3.6.6), running the images CI published for `main`, from a deploy branch.
+
+| | Measured |
+| --- | --- |
+| Install, Argo CD to ready | 94 s |
+| Argo CD's memory in use (4 pods) | 343 MiB, of 960 MiB in limits |
+| Regression suite on the Argo-managed cluster | 82 requests, 73 assertions, 0 failed |
+| A change made by hand (scale, a deleted ConfigMap) undone | about 1 s |
+| Roll back one app through Git to running (`rollback`), and forward again | 85 s and 81 s |
+| A deploy that never gets ready (account-service crash-looping): requests over 6 minutes | 15,961, 0 dropped, p95 54 ms |
+| The same, recovered by a revert on the branch | 118 s after the push; the old pod never stopped |
+| Two builds of the same sources | byte-identical jars, so equal content keys |
+
+**Merge to running, on three merges:** CI's run on `main` before this change took 15.5 minutes to
+publish (`bb91fe2`: merged 15:27:44, images pushed 15:43:09). Argo CD then needs up to 90 s to see the
+commit, plus the rollout. To be measured on the first three merges after #129, from merge time to
+the new pods ready.

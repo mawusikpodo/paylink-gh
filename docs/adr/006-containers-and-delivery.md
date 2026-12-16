@@ -90,23 +90,33 @@ Three facts have changed since the plan was written, and they shape this decisio
    Git next to the charts. Vault needs its own storage, unsealing and a few hundred MB. The
    controller's private key is backed up outside the cluster, or every sealed secret is lost with
    the node.
-10. **Delivery: Argo CD watches the charts on `main` and the image versions on a deploy branch.**
-    - The CI job that pushed the images commits the new tags to `deploy/k3s`, in
-      `environments/k3s/images.yaml`. The commit message names the source commit and PR.
-    - Each Argo CD Application has two sources: the chart and values from `main`, the image file from
-      `deploy/k3s`. Sync is automated, with self-heal and prune.
-    - The workflow commits to a separate branch because `main` only takes reviewed PRs. Its own
-      branch rule lets only the workflow's token push to it.
+10. **Delivery: Argo CD watches a deploy branch that carries `main` and the image versions**
+    (amended by #129).
+    - After the images are pushed, a CI job merges the commit into `deploy/k3s`, then commits the new
+      tags in `environments/k3s/images.yaml`. The commit message names the source commit and PR.
+    - Each Argo CD Application reads its chart, values and tags from `deploy/k3s`, one revision.
+      Sync is automated, with self-heal and prune.
+    - *Amended by #129.* The plan was two sources per Application: the chart and values from
+      `main`, the tag file from `deploy/k3s`. Argo CD refuses that: "cannot reference a different
+      revision of the same repository". The way round it would be a second repository and a token
+      to write to it. Merging `main` into the branch keeps one repository and the workflow's own
+      token, and a chart change still reaches the cluster only through a reviewed PR on `main`.
+    - The workflow commits to a separate branch because `main` only takes reviewed PRs. A ruleset on
+      `deploy/*` lets only workflows push to it.
     - Argo CD Image Updater is not used: it is one more controller in 12 GB, and the job that built
       the image already knows its tag.
 11. **Only what changed is redeployed.** Builds are reproducible: `project.build.outputTimestamp` in
     the parent POM and `SOURCE_DATE_EPOCH` for buildx. An unchanged application therefore gives the
     same image digest, and the workflow bumps only the images whose digest changed. On a 2-OCPU node,
     restarting eight JVMs on every merge would cost minutes of CPU for nothing.
-12. **Rollback is a revert on `deploy/k3s`.** `argocd app rollback` refuses to run while automated
-    sync is on, so the GitOps rollback is the honest one. Reverting the tag commit makes Argo CD roll
-    the previous image back in. A bad chart change is a revert PR on `main`. Both are written up in
-    `docs/deploy.md` and practised in #133.
+12. **Rollback is a commit on `deploy/k3s`.** `argocd app rollback` refuses to run while automated
+    sync is on, so the GitOps rollback is the honest one. The "Roll back" workflow puts an app's
+    previous tag back, and Argo CD rolls the previous image in. A bad chart change is a revert PR on
+    `main`. Both are written up in `docs/deploy.md` and practised in #133.
+    - *Amended by #129.* The plan was `git revert` of the tag commit. Every deploy rewrites the tag
+      file, so reverting any but the newest conflicts. And the next merge would put the bad image
+      back, because its content had not changed. The rollback keeps the bad build's content key, so
+      CI leaves the app on the old image until its content changes: the fix, or a revert on `main`.
 13. **Resource budget for 12 GB** (limits; requests a little lower):
 
     | Component | Memory |
@@ -164,8 +174,8 @@ Three facts have changed since the plan was written, and they shape this decisio
 
 ## Consequences
 
-- A merge to `main` deploys by itself. A deploy is a commit on `deploy/k3s`, so `git log` there is
-  the release history and the rollback list. Releases per week and rollbacks are counted from it.
+- A merge to `main` deploys by itself. A deploy is a commit on `deploy/k3s`, so
+  `git log --first-parent` there is the release history and the rollback list. Releases per week and rollbacks are counted from it.
 - One node and one replica of each data store means a node failure is an outage. Nightly backups
   bound the data loss to a day, and the restore is practised (#126). The read-me says so.
 - #124's acceptance criteria change from two VMs to one, and #127 routes to api-gateway, not Kong.
