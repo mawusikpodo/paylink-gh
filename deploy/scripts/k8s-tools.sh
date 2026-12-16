@@ -3,9 +3,9 @@
 # against each project's published SHA-256. Nothing is installed system-wide.
 #
 #   deploy/scripts/k8s-tools.sh helm            # prints the path to helm, fetching it if needed
-#   eval "$(deploy/scripts/k8s-tools.sh env)"   # puts all four first on PATH, in this shell only
+#   eval "$(deploy/scripts/k8s-tools.sh env)"   # puts them all first on PATH, in this shell only
 #
-# Tools: k3d, helm, kubectl, kubeconform. The kubectl matches k3s's minor version. (A kubectl
+# Tools: k3d, helm, kubectl, kubeconform, kubeseal (#128). The kubectl matches k3s's minor version. (A kubectl
 # that is a link to minikube ignores KUBECONFIG; this one does not.)
 set -euo pipefail
 
@@ -13,6 +13,7 @@ K3D_VERSION=5.9.0
 HELM_VERSION=4.3.3
 KUBECTL_VERSION=1.37.4
 KUBECONFORM_VERSION=0.8.0
+KUBESEAL_VERSION=0.41.2
 
 tools=${PAYLINK_TOOLS_DIR:-$HOME/.cache/paylink-tools}
 case $(uname -m) in aarch64|arm64) arch=arm64 ;; x86_64|amd64) arch=amd64 ;; *) echo "Unsupported $(uname -m)" >&2; exit 2 ;; esac
@@ -31,7 +32,8 @@ tool() {
     helm) dir=$tools/helm-$HELM_VERSION ;;
     kubectl) dir=$tools/kubectl-$KUBECTL_VERSION ;;
     kubeconform) dir=$tools/kubeconform-$KUBECONFORM_VERSION ;;
-    *) echo "Unknown tool $name (k3d, helm, kubectl, kubeconform)" >&2; exit 2 ;;
+    kubeseal) dir=$tools/kubeseal-$KUBESEAL_VERSION ;;
+    *) echo "Unknown tool $name (k3d, helm, kubectl, kubeconform, kubeseal)" >&2; exit 2 ;;
   esac
   bin=$dir/$name
   if [[ ! -x $bin ]]; then
@@ -58,6 +60,13 @@ tool() {
         sum=$(curl -fsSL --retry 3 "$base/CHECKSUMS" | awk -v f="kubeconform-linux-$arch.tar.gz" '$2==f{print $1}')
         check "$dir/kc.tgz" "$sum"
         tar -xzf "$dir/kc.tgz" -C "$dir" kubeconform; rm "$dir/kc.tgz" ;;
+      kubeseal)
+        base=https://github.com/bitnami-labs/sealed-secrets/releases/download/v$KUBESEAL_VERSION
+        local file=kubeseal-$KUBESEAL_VERSION-linux-$arch.tar.gz
+        get "$base/$file" "$dir/ks.tgz"
+        sum=$(curl -fsSL --retry 3 "$base/sealed-secrets_${KUBESEAL_VERSION}_checksums.txt" | awk -v f="$file" '$2==f{print $1}')
+        check "$dir/ks.tgz" "$sum"
+        tar -xzf "$dir/ks.tgz" -C "$dir" kubeseal; rm "$dir/ks.tgz" ;;
     esac
     chmod +x "$bin"
   fi
@@ -67,8 +76,8 @@ tool() {
 case ${1:-} in
   env)
     path=
-    for t in k3d helm kubectl kubeconform; do path+="$(dirname "$(tool "$t")"):"; done
+    for t in k3d helm kubectl kubeconform kubeseal; do path+="$(dirname "$(tool "$t")"):"; done
     echo "export PATH=\"$path\$PATH\"" ;;
-  k3d|helm|kubectl|kubeconform) tool "$1" ;;
-  *) echo "usage: $0 env|k3d|helm|kubectl|kubeconform" >&2; exit 2 ;;
+  k3d|helm|kubectl|kubeconform|kubeseal) tool "$1" ;;
+  *) echo "usage: $0 env|k3d|helm|kubectl|kubeconform|kubeseal" >&2; exit 2 ;;
 esac

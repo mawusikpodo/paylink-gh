@@ -16,16 +16,23 @@
 # account-service's internal API stays on localhost:8081, for the regression suite's setup.
 # The docker compose stack is not needed (and better stopped: memory).
 # kubectl: KUBECONFIG=~/.kube/paylink-k3d. Your ~/.kube/config is not touched.
+#
+# SECRETS=sealed: the secrets as on k3s (#128), generated and sealed by sealed-secrets.sh into
+# deploy/sealed/k3d-<cluster> (not committed: a new cluster has a new key), not from deploy/.env.
+# For a fresh cluster: Postgres takes its password when its volume is created. CLUSTER=<name> makes
+# a second cluster beside paylink (stop paylink first: the same ports), e.g.
+#   k3d cluster stop paylink; CLUSTER=sealtest SECRETS=sealed deploy/scripts/k3d-up.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 eval "$(deploy/scripts/k8s-tools.sh env)"
 
-CLUSTER=paylink
+CLUSTER=${CLUSTER:-paylink}
+SECRETS=${SECRETS:-env}
 CERT_MANAGER_VERSION=v1.21.3
 PEBBLE_IMAGE=ghcr.io/letsencrypt/pebble:2.10.3
-LOCAL_CA=${LOCAL_CA:-$HOME/.kube/paylink-k3d-ca.pem}
+LOCAL_CA=${LOCAL_CA:-$HOME/.kube/$CLUSTER-k3d-ca.pem}
 K3S_IMAGE=${K3S_IMAGE:-rancher/k3s:v1.37.3-k3s1}   # the same k3s as the node (bootstrap-node.sh)
-export KUBECONFIG=${KUBECONFIG_K3D:-$HOME/.kube/paylink-k3d}
+export KUBECONFIG=${KUBECONFIG_K3D:-$HOME/.kube/$CLUSTER-k3d}
 apps=(auth-service account-service transfer-service onboarding-service notification-service
       api-gateway momo-simulator ghipss-simulator)
 helm_dir=deploy/helm
@@ -108,6 +115,7 @@ local_ca() {
 # The cluster's secrets, from the same local values as the jars (deploy/.env). On k3s they are
 # generated for the cluster and sealed instead (#128).
 secrets() {
+  [[ $SECRETS == sealed ]] && { sealed_secrets; return; }
   log "Secrets from deploy/.env"
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   ( set -a; . deploy/.env; set +a; umask 077
@@ -133,6 +141,32 @@ secrets() {
     apply paylink-backup-store --from-env-file="$tmp/store"
     apply paylink-backup-crypt --from-env-file="$tmp/crypt"
   fi
+}
+
+# As on k3s (#128): the controller, its certificate, values generated for this cluster, sealed, applied.
+sealed_secrets() {
+  local env=k3d-$CLUSTER dir=deploy/sealed/k3d-$CLUSTER
+  log "Secrets sealed for this cluster ($dir)"
+  deploy/scripts/sealed-secrets.sh install
+  if [[ -f $dir/cert.pem ]] && ! cmp -s <(kubeseal --controller-name sealed-secrets-controller \
+       --controller-namespace kube-system --fetch-cert) "$dir/cert.pem"; then
+    log "  $dir is from an earlier cluster of this name: starting over"
+    rm -rf "$dir"
+  fi
+  deploy/scripts/sealed-secrets.sh cert "$env"
+  # Appended: a rerun generates nothing new, and must not erase what was shown the first time.
+  (umask 077; ADMIN_USERNAME=${ADMIN_USERNAME:-admin@paylink.test} deploy/scripts/sealed-secrets.sh generate "$env" \
+     >> "$dir/shown-once.txt")
+  log "  The ADMIN's password and the backups' keys: $dir/shown-once.txt"
+  # The backups' bucket is the in-cluster store here: its keys are random too.
+  if [[ ! -f $dir/paylink-backup-store.yaml ]]; then
+    local store; store=$(mktemp)
+    (umask 077; printf 'endpoint=http://backup-store:8080\nregion=local\nbucket=paylink-backups\naccess-key-id=%s\nsecret-access-key=%s\n' \
+       "$(openssl rand -hex 12)" "$(openssl rand -hex 24)" > "$store")
+    deploy/scripts/sealed-secrets.sh import "$env" paylink-backup-store "$store" 2> /dev/null
+    shred -u "$store"
+  fi
+  deploy/scripts/sealed-secrets.sh apply "$env"
 }
 
 data() {

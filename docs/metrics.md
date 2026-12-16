@@ -248,3 +248,24 @@ by the same HTTP-01 flow as the node will use.
 - CV line: "Exposed the platform over HTTPS with automatically issued and renewed certificates
   (cert-manager, Let's Encrypt), with only two endpoints public; the whole flow is tested locally
   against Let's Encrypt's own test CA."
+
+## Phase 5: secrets sealed into Git (#128)
+
+On a fresh k3d cluster with secrets made the k3s way (`SECRETS=sealed`).
+
+| What | Result |
+| --- | --- |
+| Controller install | 15 s |
+| Generate and seal all 7 generated secrets, plus the bucket key | under 1 s; all 8 unsealed by the controller within 5 s of `apply` |
+| Regression suite on generated secrets (none from `deploy/.env`) | 83 requests, 73 assertions, 0 failed |
+| Rotations, each restarting what uses it one at a time | `paylink-db` 75 s, `paylink-auth-clients` 42 s, `paylink-momo-webhook` 21 s, signing key 11 s, OTP key 11 s |
+| Regression suite after rotating all five | 82 requests, 73 assertions, 0 failed |
+| Postgres connections | 76 at rest (seven pools of 10), 96 while rotating one service at a time, over 100 with all seven at once ("too many clients") |
+| Controller key lost, then restored before reinstalling | refused while lost (certificate mismatch); all 8 opened in 4 s once restored |
+| gitleaks over real sealed files | ciphertext allowed; a plain password in the same folder still reported |
+| gitleaks path allowances (found here) | a planted GitHub token was missed under `src/test/` and `docs/portal/`; now reported in both. History rescanned: no findings |
+
+- CV line: "Moved every Kubernetes secret into Git, sealed, generated per cluster and never copied
+  from developer values. Every secret rotates with one command, rehearsed under the regression
+  suite. Along the way, found and closed a gap that had hidden test and docs folders from the
+  secret scanner."

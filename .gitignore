@@ -50,3 +50,6 @@ load/.work/
 # Regression runs (#86): the run's secrets and logs; results/ is ignored too (CI uploads it)
 regression/.work/
 regression/results/
+
+# Sealed secrets for local test clusters (#128): a new cluster has a new key, so they are never reused
+deploy/sealed/k3d-*/

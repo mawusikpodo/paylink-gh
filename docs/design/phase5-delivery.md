@@ -329,6 +329,33 @@ the bytes CI tested on `main`.
   progress during an auth-service rollout fails and has to be retried. The regression suite now
   waits for the old pod to go. Sessions in Redis would fix it for users; that is a separate story.
 
+### Decided while building (#128)
+
+- **Sealed Secrets, as ADR 006 chose.** The controller (chart 2.22.0, controller 0.41.2) runs in
+  kube-system. `kubeseal` is pinned in `k8s-tools.sh`.
+- **One script owns every secret** (`deploy/scripts/sealed-secrets.sh`): install, cert, generate,
+  import, apply, rotate, backup-key. Values are random, made on the laptop in a private temporary
+  directory, sealed and shredded. Only two are ever shown, once: the ADMIN's password and the
+  backups' keys, which a person must keep.
+- **Sealing is offline, against `cert.pem` in Git.** `apply` and `rotate` first check the cluster's
+  certificate matches it, so one cluster's secrets never reach another. That check stopped `apply`
+  when the key was lost in testing.
+- **Key renewal is off** (`keyrenewperiod=0`). The controller's 30-day renewal adds a key and keeps
+  the old ones, so nothing old stops working and each new key needs a new backup. Real rotation is
+  re-sealing the values, which `rotate` does per secret.
+- **Not everything rotates the same way.**
+  - The database password also changes in Postgres (`ALTER USER`, password on stdin).
+  - The backups' passphrase never rotates in place: existing backups would become unreadable.
+  - The ADMIN is replaced, not rotated: auth-service only creates one that doesn't exist.
+- **Restarts after a rotation go one Deployment at a time.** All seven at once passed Postgres's 100
+  connections: at rest the seven pools hold 70, and a rolling pod briefly holds two pools.
+- **The local cluster keeps `deploy/.env`'s values**, so it can be recreated in minutes.
+  `SECRETS=sealed` rehearses the k3s path on a fresh cluster. The regression suite then uses the
+  cluster's own ADMIN and client secrets.
+- **Found while testing gitleaks against sealed files:** an allowance with `paths` exempts the whole
+  file, whatever its `condition` says. The two existing allowances had made every secret under
+  `docs/portal/` and `/src/test/` invisible. All three are now patterns only (`docs/security.md`).
+
 ## Order of work
 
 1. #120: this note and ADR 006.
