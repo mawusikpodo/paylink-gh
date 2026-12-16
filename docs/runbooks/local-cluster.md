@@ -63,6 +63,26 @@ curl --cacert ~/.kube/paylink-k3d-ca.pem https://login.127.0.0.1.sslip.io/.well-
 For a browser or Postman, import that file as a CA. It is a test CA that exists only in this
 cluster; Pebble makes a new one each time it starts.
 
+## Argo CD (rehearsal of #129)
+
+To rehearse delivery, Argo CD can run the cluster from Git. It uses k3d's values with the tags k3s
+runs (`deploy/k3s`), pulled from GHCR rather than built here (`deploy/argocd/k3d-rehearsal.yaml`):
+
+```bash
+ROOT_VALUES=deploy/argocd/k3d-rehearsal.yaml deploy/scripts/argocd.sh install k3d
+deploy/scripts/argocd.sh status          # about 10 minutes the first time: eight images to pull
+STACK=k3d regression/run.sh
+```
+
+To try chart changes from a branch before they reach `main`: make a branch from `deploy/k3s`, merge
+yours into it, push it, and install with `DEPLOY_BRANCH=<that branch>`. Delete it afterwards.
+`allowCidrs` in the rehearsal file holds k3d's Docker network (`172.24.0.0/16` here); check yours
+with `docker network inspect k3d-paylink`.
+
+While Argo CD runs, `k3d-up.sh apps` and `kubectl edit` are undone within seconds (self-heal). To go
+back to local images: `deploy/scripts/argocd.sh uninstall` (the apps keep running), then
+`k3d-up.sh apps`.
+
 ## Looking inside
 
 ```bash

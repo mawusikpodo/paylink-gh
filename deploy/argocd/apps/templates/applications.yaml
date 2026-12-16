@@ -1,0 +1,100 @@
+{{- $env := .Values.environment }}
+{{- $imagesEnv := .Values.imagesEnvironment | default $env }}
+{{- $root := . }}
+{{- define "paylink-apps.destination" }}
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: paylink
+{{- end }}
+{{- range .Values.apps }}
+---
+# {{ . }}: the chart, values and image tag, all from {{ $root.Values.deployBranch }}.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ . }}
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  {{- include "paylink-apps.destination" $root }}
+  syncPolicy:
+    {{- toYaml $root.Values.syncPolicy | nindent 4 }}
+  source:
+    repoURL: {{ $root.Values.repoURL }}
+    targetRevision: {{ $root.Values.deployBranch }}
+    path: deploy/helm/paylink-app
+    helm:
+      releaseName: {{ . }}
+      ignoreMissingValueFiles: true
+      valueFiles:
+        - ../values/{{ . }}.yaml
+        - ../environments/{{ $env }}/common.yaml
+        - ../environments/{{ $env }}/{{ . }}.yaml
+        - ../environments/{{ $imagesEnv }}/images.yaml
+      {{- with $root.Values.appValues }}
+      valuesObject:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- if .Values.data }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paylink-data
+  namespace: argocd
+  # No finalizer: deleting this Application must never delete Postgres, Kafka or Redis.
+spec:
+  {{- include "paylink-apps.destination" $root }}
+  syncPolicy:
+    {{- toYaml $root.Values.syncPolicy | nindent 4 }}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.deployBranch }}
+    path: deploy/helm/paylink-data
+    helm:
+      releaseName: data
+      valueFiles: [../environments/{{ $env }}/data.yaml]
+{{- end }}
+{{- if .Values.edge }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paylink-edge
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  {{- include "paylink-apps.destination" $root }}
+  syncPolicy:
+    {{- toYaml $root.Values.syncPolicy | nindent 4 }}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.deployBranch }}
+    path: deploy/helm/paylink-edge
+    helm:
+      releaseName: edge
+      valueFiles: [../environments/{{ $env }}/edge.yaml]
+{{- end }}
+{{- if .Values.sealedSecrets }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paylink-secrets
+  namespace: argocd
+  # No finalizer: deleting this Application must never delete the cluster's secrets.
+spec:
+  {{- include "paylink-apps.destination" $root }}
+  syncPolicy:
+    # Never pruned: a SealedSecret removed from Git would take its Secret with it
+    # (docs/runbooks/secrets.md). Removing one is a deliberate kubectl step.
+    {{- toYaml (set (deepCopy $root.Values.syncPolicy) "automated" (dict "prune" false "selfHeal" true)) | nindent 4 }}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.deployBranch }}
+    path: deploy/sealed/{{ $env }}
+    directory:
+      include: "*.yaml"
+{{- end }}

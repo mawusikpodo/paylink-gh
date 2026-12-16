@@ -1,0 +1,5 @@
+apiVersion: v2
+name: paylink-apps
+description: The Argo CD Applications that deploy PayLink to one environment (#129)
+type: application
+version: 0.1.0

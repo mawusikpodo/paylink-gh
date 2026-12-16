@@ -24,7 +24,7 @@ flowchart LR
     push --> diff{Digest changed?}
     diff -- no --> skip([No deploy for that app])
     diff -- yes --> bump[Commit tag to<br/>deploy/k3s branch]
-    bump --> argo[Argo CD sync<br/>chart from main + tags]
+    bump --> argo[Argo CD sync<br/>deploy/k3s: main + tags]
     argo --> roll[Rolling update<br/>maxSurge 1, maxUnavailable 0]
     roll --> ready{Readiness probe}
     ready -- passes --> live([New pods take traffic])
@@ -35,15 +35,16 @@ flowchart LR
 - On a PR, the image job builds and scans but does not push. The scan is a required check (#123).
 - On `main`, the same job pushes, then writes `environments/k3s/images.yaml` on `deploy/k3s` with one
   commit per merge, naming the source commit and PR (#129).
-- Argo CD runs one Application per app. Each has two sources: `deploy/helm/paylink-app` with
-  `deploy/helm/values/<app>.yaml` from `main`, and the tag file from `deploy/k3s`.
+- Argo CD runs one Application per app. Each reads `deploy/helm/paylink-app`, its values and the
+  tag file from `deploy/k3s`, which CI keeps as `main` plus the tags (#129: Argo CD refuses two
+  revisions of one repository).
 - After a sync, the regression workflow runs the release journeys against the public URL (#132).
 
 ## Rollback
 
 | What went wrong | Rollback | Time to recover (target) |
 | --- | --- | --- |
-| A bad image (tests passed, behaviour wrong) | `git revert` the tag commit on `deploy/k3s`; Argo CD rolls the previous image back | under 5 minutes |
+| A bad image (tests passed, behaviour wrong) | The "Roll back" workflow puts the app's previous tag on `deploy/k3s`; Argo CD rolls it in (#129) | under 5 minutes (81 to 85 s on k3d) |
 | A bad chart or values change | Revert PR on `main` | one CI run, about 10 minutes |
 | A bad Flyway migration | Roll forward with a fix; migrations are never edited or undone (CLAUDE.md) | depends on the fix |
 | Lost data | Restore the nightly `pg_dump` (runbook `restore.md`, #126) | measured in #126 |
@@ -381,6 +382,41 @@ the bytes CI tested on `main`.
     "took" 54 minutes), and 13 reads failed right after it woke. The rerun was clean.
 - **Sizes are per app in `values/`, not in `application.yml`:** what fits depends on how many pods
   each environment runs. Locally the jars keep Hikari's default of 10.
+
+### Decided while building (#129)
+
+- **One revision: `deploy/k3s` carries `main` and the tags.** Argo CD 3.6 refuses an Application
+  whose sources read one repository at two revisions ("cannot reference a different revision of
+  the same repository"), so the planned chart-from-`main`, tags-from-`deploy/k3s` split fails. CI
+  now merges each commit of `main` into `deploy/k3s` (it cannot conflict: only the branch has the
+  tag file), then commits the tags on their own. ADR 006 decision 10 is amended.
+  - Rejected: a second repository for the tags. It works, but needs a token that can write to
+    another repository, kept as a secret. The workflow's own token is enough here.
+- **Only what changed rolls, by content, not by digest.** Each app's key is the sha256 of its jar and
+  the Dockerfile. With `project.build.outputTimestamp` fixed in the parent POM, two builds of the
+  same sources gave byte-identical jars. The image digest would not do: the image's `apt-get
+  upgrade` step and the SBOM and provenance attestations can change it between builds of the same
+  sources. A merge that changes no app still merges into `deploy/k3s`, so a chart change deploys.
+- **A late job can't deploy old code.** The tag file records the newest commit deployed. A run whose
+  commit is an ancestor of it changes nothing. One deploy job runs at a time (`concurrency`); the
+  script also retries a refused push.
+- **Rollback is a command, not `git revert`** (decision 12 amended). Reverting an older tag commit
+  conflicts once a later deploy has rewritten the file. And a revert would be undone by the next
+  merge, which sees an unchanged app and a different key. `deploy-images.sh rollback <app>` puts the
+  previous tag back and keeps the bad build's key, so later merges leave the app alone until its
+  content changes. It runs as the "Roll back" workflow, so only the workflows' deploy key pushes to `deploy/*`.
+- **One root Application, the rest from Git.** `argocd.sh install` applies `paylink`, which
+  renders `deploy/argocd/apps`: an Application per app, plus the data stores, the edge and the
+  sealed secrets. The data stores and secrets have no deletion finalizer, and the secrets are never
+  pruned: removing an Application or a file must not delete a database or a key.
+- **Argo CD without Dex, notifications or the ApplicationSet controller,** reached by
+  `kubectl port-forward` only. In use on k3d: 343 MiB, against 960 MiB of limits (ADR 006 gives
+  1 GB).
+- **Rehearsed on k3d against the published images** (`deploy/argocd/k3d-rehearsal.yaml`): k3d's
+  values, k3s's tags, images pulled from GHCR. A failing deploy took no traffic: its pod crash-looped,
+  the Service kept only the old pod, and 15,961 requests over 6 minutes saw none dropped.
+- **Polling, not a webhook.** Argo CD checks Git every 60 s plus up to 30 s of jitter. A webhook
+  would need Argo CD reachable from GitHub, which #127 deliberately avoided.
 
 ## Order of work
 

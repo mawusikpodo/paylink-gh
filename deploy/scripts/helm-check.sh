@@ -21,6 +21,7 @@ cmp -s deploy/postgres/init-databases.sql "$helm_dir/paylink-data/files/init-dat
 helm lint --strict "$helm_dir/paylink-app" -f "$helm_dir/values/api-gateway.yaml" --set image.tag=check
 helm lint --strict "$helm_dir/paylink-data"
 helm lint --strict "$helm_dir/paylink-edge"
+helm lint --strict deploy/argocd/apps
 
 # Postgres connections (#149): every pod of every app with a database holds a pool, and during a
 # rollout an old and a new pod both do. So each app may need maxSize x (its most pods + 1), and all
@@ -54,11 +55,14 @@ for env in k3d k3s; do
   for app in "${apps[@]}"; do
     files=(-f "$helm_dir/values/$app.yaml" -f "$helm_dir/environments/$env/common.yaml")
     [[ -f $helm_dir/environments/$env/$app.yaml ]] && files+=(-f "$helm_dir/environments/$env/$app.yaml")
-    # k3s's tag comes from the deploy branch (#129); any tag renders the same objects.
-    helm template "$app" "$helm_dir/paylink-app" -n paylink "${files[@]}" --set image.tag="${IMAGE_TAG:-check}" > "$dir/$app.yaml"
+    # The tags come from the deploy branch's images.yaml (#129); any tag renders the same objects.
+    helm template "$app" "$helm_dir/paylink-app" -n paylink "${files[@]}" --set "imageTags.$app=${IMAGE_TAG:-check}" > "$dir/$app.yaml"
   done
+  # Argo CD's Applications for this environment (#129).
+  helm template paylink deploy/argocd/apps --set environment="$env" > "$dir/argocd-apps.yaml"
   echo "== $env"
-  # cert-manager's and Traefik's kinds (ClusterIssuer, Middleware) from the community CRD catalog,
+  # cert-manager's, Traefik's and Argo CD's kinds (ClusterIssuer, Middleware, Application) from
+  # the community CRD catalog,
   # at a fixed commit so the check can't change under us.
   kubeconform -strict -summary -kubernetes-version "$K8S_VERSION" -schema-location default \
     -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$CRDS_CATALOG/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
