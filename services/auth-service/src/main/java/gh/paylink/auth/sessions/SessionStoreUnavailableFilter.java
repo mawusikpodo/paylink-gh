@@ -41,7 +41,7 @@ final class SessionStoreUnavailableFilter extends OncePerRequestFilter {
                 throw e;
             }
             log.warn("Session store (Redis) unavailable, {} {} answered 503: {}",
-                    request.getMethod(), request.getRequestURI(), rootOf(e).toString());
+                    forLog(request.getMethod()), forLog(request.getRequestURI()), rootOf(e).toString());
             response.reset();
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(RETRY_AFTER_SECONDS));
@@ -58,6 +58,14 @@ final class SessionStoreUnavailableFilter extends OncePerRequestFilter {
                         .formatted(code.title(), code.name()));
             }
         }
+    }
+
+    /**
+     * The method and path come from the client: anything but printable ASCII becomes {@code _}, so a
+     * request can't forge a log line (CodeQL java/log-injection; as the gateway's RequestLogFilter).
+     */
+    static String forLog(String value) {
+        return value == null ? null : value.replaceAll("[^\\x20-\\x7E]", "_");
     }
 
     /** Lettuce, or Spring Data Redis's translation of it, anywhere in the chain of causes. */

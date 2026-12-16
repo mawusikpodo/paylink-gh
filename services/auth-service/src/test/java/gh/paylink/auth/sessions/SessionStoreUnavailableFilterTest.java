@@ -28,6 +28,13 @@ class SessionStoreUnavailableFilterTest {
     }
 
     @Test
+    void whatTheClientSentIsLoggedWithoutLineBreaks() {
+        assertThat(SessionStoreUnavailableFilter.forLog("/login\r\n{\"level\":\"ERROR\"}"))
+                .isEqualTo("/login__{\"level\":\"ERROR\"}");
+        assertThat(SessionStoreUnavailableFilter.forLog(null)).isNull();
+    }
+
+    @Test
     void aBrowserGetsAPageSayingToTryAgain() throws Exception {
         request.addHeader("Accept", "text/html,application/xhtml+xml");
 
