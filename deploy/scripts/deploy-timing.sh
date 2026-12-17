@@ -66,6 +66,12 @@ watch() {
         body=$(git log -1 --format=%b "$c")
         source=$(sed -nE 's/^Source: ([0-9a-f]{40}).*/\1/p' <<< "$body")
         tagged=$(git log -1 --format=%cI "$c")
+        # Seen long after it was pushed: the laptop, and k3d with it, was asleep, so the rollout's
+        # time would be the sleep's. Polled every 15 s, a deploy is normally seen within a minute.
+        if (( $(date +%s) - $(secs "$tagged") > ${LATE:-120} )); then
+          log "$subject: seen $(( $(date +%s) - $(secs "$tagged") )) s after it was pushed (asleep?), not timed"
+          continue
+        fi
         pending[$c]="$pr|$source|$tagged|$apps"
         log "New deploy: $subject"
       done
