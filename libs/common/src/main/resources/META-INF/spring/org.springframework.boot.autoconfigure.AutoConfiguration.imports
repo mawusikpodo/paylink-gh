@@ -1,3 +1,4 @@
 gh.paylink.common.web.PayLinkWebAutoConfiguration
 gh.paylink.common.correlation.CorrelationIdAutoConfiguration
 gh.paylink.common.security.PayLinkSecurityAutoConfiguration
+gh.paylink.common.audit.AuditAutoConfiguration

@@ -89,3 +89,27 @@ nothing had been hidden.
 | java/log-injection | Medium (6.1) | api-gateway `RequestLogFilter` | 2026-12-14 | Fixed | 2026-12-14 (0 days) | The request line's method and path were logged as sent. Not exploitable today (Tomcat refuses raw line breaks; logs are JSON), but anything outside printable ASCII now becomes `_` (`RequestLogFilterTest`) |
 | java/relative-path-command | Medium (5.4) | account-service `KongRouteIT` (test code) | 2026-12-14 | Fixed | 2026-12-14 (0 days) | A test ran `bash` from `PATH`; now `/bin/bash` |
 
+
+## Audit log of privileged actions (#131)
+
+Who did what, recorded in the service's own database (`docs/design/audit-log.md`).
+
+| Service | Actions | Actor |
+| --- | --- | --- |
+| onboarding-service | `KYC_APPROVE`, `KYC_REJECT` | the ADMIN |
+| account-service | `ACCOUNT_OPEN` | the ADMIN, or `onboarding-service` |
+| momo-simulator, ghipss-simulator | `FAULTS_CHANGE`, `FAULTS_RESET` | `management-port@<address>` (the port has no login) |
+
+- Each row has the time, the target, the outcome (`SUCCEEDED` or `FAILED`, with the error), and
+  the request's correlation id.
+- A success commits with the action; a failure is written on its own, so refused attempts stay on
+  record.
+- A trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` for every user, including the
+  superuser the services connect as. Tested in `AuditTableIT`.
+- Gap: that superuser could still drop the trigger. A database user per service with only `INSERT`
+  and `SELECT` on `audit_log` closes it (#130).
+- Read it with psql, for example on k3d:
+  ```bash
+  kubectl -n paylink exec postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d onboarding_db -c "
+    SELECT occurred_at, actor, action, target, outcome, detail FROM audit_log ORDER BY id DESC LIMIT 20"'
+  ```

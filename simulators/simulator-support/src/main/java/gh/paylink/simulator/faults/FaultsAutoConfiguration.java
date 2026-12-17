@@ -1,14 +1,16 @@
 package gh.paylink.simulator.faults;
 
+import gh.paylink.common.audit.AuditTrail;
 import java.util.Random;
 import java.util.random.RandomGenerator;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
 /** Fault injection for every simulator: the injector and its {@code /admin/faults} actuator endpoint. */
-@AutoConfiguration
+@AutoConfiguration(afterName = "gh.paylink.common.audit.AuditAutoConfiguration")
 public class FaultsAutoConfiguration {
 
     public static final String SEED = "paylink.simulator.faults.seed";
@@ -38,7 +40,7 @@ public class FaultsAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    FaultsEndpoint faultsEndpoint(FaultInjector faultInjector) {
-        return new FaultsEndpoint(faultInjector);
+    FaultsEndpoint faultsEndpoint(FaultInjector faultInjector, ObjectProvider<AuditTrail> audit) {
+        return new FaultsEndpoint(faultInjector, audit.getIfAvailable());
     }
 }
