@@ -317,10 +317,33 @@ Rehearsed on k3d (Argo CD 3.6.6), running the images CI published for `main`, fr
 | The same, recovered by a revert on the branch | 118 s after the push; the old pod never stopped |
 | Two builds of the same sources | byte-identical jars, so equal content keys |
 
-**Merge to running, on three merges:** CI's run on `main` before this change took 15.5 minutes to
-publish (`bb91fe2`: merged 15:27:44, images pushed 15:43:09). Argo CD then needs up to 90 s to see the
-commit, plus the rollout. To be measured on the first three merges after #129, from merge time to
-the new pods ready.
+**Merge to running.** Two halves: CI on `main` (tests, images, then the tag commit on `deploy/k3s`),
+and the cluster (Argo CD sees the commit, the new pods get ready). From GitHub's job times and the
+pods' Ready times.
+
+| Merge | Apps | CI: merge to tag commit | Cluster: tag commit to all pods ready | Merge to running |
+| --- | --- | --- | --- | --- |
+| #152 (`11dcf2d`) | all 8 | 14.1 min on its clean attempt¹ | **2 min 24 s**: Argo CD started in 40 s; 7 apps ready, two at a time² | ≈ 16.5 min |
+| #153 (`9f1e85f`) | account-service | ≈ 16.4 min had its one flaky job passed³ | not measured: the laptop was asleep⁴ | — |
+| third | | from `deploy-timing.sh` on the next merge that changes an app | | |
+
+1. Docker Hub refused CI's anonymous pulls for three hours (401, then 429 "too many failed login
+   attempts"); the run passed on its fourth attempt. That attempt took 12 min 55 s from start to
+   the tag commit, plus the 72 s of unit tests it reused from the first.
+2. Tag commit 23:16:06; Argo CD began syncing 23:16:46; the last pod Ready 23:18:30.
+   account-service's pod from that deploy has been replaced since, so 7 of the 8 are measured.
+3. All jobs but one passed on the first attempt (coverage done 10 min 52 s after the merge); one
+   image job hit Maven Central's 429 and was rerun 20 minutes later. Publishing took 5 min 11 s.
+4. The tag commit was pushed at 01:02; the laptop, and k3d with it, woke at 08:21. V5 itself ran in
+   1.62 s on 2 million rows during that rollout.
+
+- Where the time goes: about 9 of CI's 14 to 16 minutes are the integration tests and publishing
+  the images. Argo CD adds at most its polling interval (60 s plus up to 30 s of jitter).
+- Flaky outside services cost far more than the pipeline itself: two of two merges needed a rerun
+  (Docker Hub, Maven Central).
+- `deploy/scripts/deploy-timing.sh watch` records merges end to end in
+  `~/.local/share/paylink/deploy-timing/timings.tsv`. It skips a deploy first seen more than 2
+  minutes after its push (the laptop was asleep), and retries network failures.
 
 ## Phase 5: logins that survive a rollout (#147)
 
@@ -373,6 +396,8 @@ The migration's cost, on the same data, with a rolled-back posting every 100 ms 
 
 - The index was made by hand for the "after" run (the same SQL as V5) and dropped again, so V5
   itself runs when the merge deploys.
+- After the deploy, with the index built by V5 through Flyway (1.62 s): p95 8.5 ms, median 4.9 ms,
+  52,261 requests in 60 s, 0 failed (`hi12170822`).
 - CV line: "Cut a wallet's transaction-history p95 from 674 ms to 11 ms at 2 million ledger
   entries with one composite index, built concurrently so payments kept posting during the
   migration."
