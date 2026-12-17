@@ -23,6 +23,12 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  flyway:
+    postgresql:
+      # Flyway's lock as a session advisory lock, not one held in an open transaction (#145).
+      # CREATE INDEX CONCURRENTLY (V5) waits for every older transaction to end, including that one:
+      # with the default, the migration waited on Flyway itself and never finished.
+      transactional-lock: false
 
 management:
   endpoints:

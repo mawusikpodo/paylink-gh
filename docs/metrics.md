@@ -345,3 +345,34 @@ Logins back to back (the full PKCE flow through `https://login.127.0.0.1.sslip.i
 - Redis down: a login gets 503 with "try again in a minute", and service tokens and the JWKS keep
   working (`SessionsIT`). It happened for real once on k3d: a password with a stray newline made Redis
   refuse auth-service, and 2,298 logins got a clean 503, none a 500.
+
+## Phase 5: a wallet's history at 2 million entries (#145)
+
+On k3d with #126's volume: 2,023,204 ledger entries (379 MB) over 20,485 accounts, typical wallets
+holding 50. `load/history.sh`: the first page of a random wallet's history through the gateway, 5
+users for 60 s, as an ADMIN. Plans: `EXPLAIN (ANALYZE, BUFFERS)` of the page's two queries as
+Hibernate sends them.
+
+| | Before (`hi12162343`) | After (`hi12162356`) |
+| --- | --- | --- |
+| How a wallet's entries are found | Parallel sequential scan of the whole table, twice (page, count) | Index scan; the count reads only the index |
+| A wallet's page query / count query | 35 ms / 36 ms | **0.08 ms / 0.09 ms** |
+| History p95 through the gateway | 674 ms | **10.6 ms** |
+| Median / p99 | 319 ms / 803 ms | 5.0 ms / 13.8 ms |
+| Requests served (5 users, 60 s) | 850 (14/s) | 47,649 (794/s) |
+| Failed | 0 | 0 |
+| The busiest account (1 million entries): page / count | 141 ms / 53 ms | 0.07 ms / 39 ms |
+
+The migration's cost, on the same data, with a rolled-back posting every 100 ms during the build:
+
+| | Plain `CREATE INDEX` | `CREATE INDEX CONCURRENTLY` (V5) |
+| --- | --- | --- |
+| Build time | 0.98 s | 1.54 s |
+| Slowest posting during the build | **983 ms** (blocked for the whole build) | 125 ms (median 84 ms) |
+| Index size | 96 MB | 96 MB |
+
+- The index was made by hand for the "after" run (the same SQL as V5) and dropped again, so V5
+  itself runs when the merge deploys.
+- CV line: "Cut a wallet's transaction-history p95 from 674 ms to 11 ms at 2 million ledger
+  entries with one composite index, built concurrently so payments kept posting during the
+  migration."

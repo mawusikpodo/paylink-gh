@@ -7,6 +7,9 @@ import gh.paylink.account.TestcontainersConfiguration;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -105,6 +108,44 @@ class RepositoryIT {
         assertThat(page.getTotalElements()).isGreaterThanOrEqualTo(5);
         assertThat(page.getContent()).extracting(LedgerEntry::getCreatedAt)
                 .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+    }
+
+    /** #145: the index changes how the history is found, not its order. */
+    @Test
+    void historyReadPageByPageIsNewestFirstThenNewestIdWithNothingSkipped() {
+        UUID wallet = accounts.saveAndFlush(Account.openWallet(customers.saveAndFlush(
+                new Customer("Efua Quarshie", "+233241000145", UUID.randomUUID())).getId())).getId();
+        Instant start = Instant.parse("2026-12-01T00:00:00Z");
+        List<LedgerEntry> saved = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            // Pairs share a second, as two postings in one transfer can: the id breaks the tie.
+            saved.add(entries.save(new LedgerEntry(wallet, UUID.randomUUID(), PostingType.TRANSFER, Direction.CREDIT,
+                    new BigDecimal(i + 1), new BigDecimal(i + 1), start.plusSeconds(i / 2))));
+        }
+        entries.flush();
+        List<Long> expected = saved.stream()
+                .sorted(Comparator.comparing(LedgerEntry::getCreatedAt).thenComparing(LedgerEntry::getId).reversed())
+                .map(LedgerEntry::getId).toList();
+
+        Sort newestFirst = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        List<Long> read = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            var slice = entries.findByAccountId(wallet, PageRequest.of(page, 3, newestFirst));
+            assertThat(slice.getTotalElements()).isEqualTo(7);
+            slice.getContent().forEach(entry -> read.add(entry.getId()));
+        }
+        assertThat(read).containsExactlyElementsOf(expected);
+    }
+
+    /** #145: V5 builds it CONCURRENTLY; a build that failed half-way would leave it invalid. */
+    @Test
+    void historyIndexExistsAndIsValid() {
+        Object[] index = (Object[]) em.createNativeQuery("""
+                SELECT pg_get_indexdef(i.indexrelid), i.indisvalid
+                FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+                WHERE c.relname = 'ledger_entry_account_history_idx'""").getSingleResult();
+        assertThat((String) index[0]).endsWith("ON public.ledger_entry USING btree (account_id, created_at DESC, id DESC)");
+        assertThat((Boolean) index[1]).isTrue();
     }
 
     @Test

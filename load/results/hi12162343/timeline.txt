@@ -1,0 +1,16 @@
+[23:43:10] Run hi12162343 (before): history through https://api.127.0.0.1.sslip.io, 5 users for 60s
+ledger: 2023204 entries, 379 MB; indexes: ledger_entry_pkey, ledger_entry_posting_uk
+== wallet account 797d1fcd-23ba-4ea2-9814-03caeb3d1dba: the page
+->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=30 width=74) (actual time=30.949..31.427 rows=17 loops=3)
+Execution Time: 35.411 ms
+== wallet account 797d1fcd-23ba-4ea2-9814-03caeb3d1dba: the count
+->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=30 width=8) (actual time=31.203..31.690 rows=17 loops=3)
+Execution Time: 35.744 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the page
+->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=424068 width=74) (actual time=0.019..50.488 rows=333490 loops=3)
+Execution Time: 141.423 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the count
+->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=424068 width=8) (actual time=0.019..37.600 rows=333490 loops=3)
+Execution Time: 52.617 ms
+[23:43:11] k6: 5 users for 60s
+[23:44:13] Results in load/results/hi12162343

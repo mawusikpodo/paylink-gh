@@ -409,6 +409,13 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-17: #145, the ledger's history index.
+  - account-service V5 adds `ledger_entry (account_id, created_at DESC, id DESC)`, built
+    `CONCURRENTLY`. At 2 million entries a wallet's history p95 went from 674 ms to 10.6 ms.
+  - Flyway's lock is session-level in account-service: with the default, the concurrent build
+    waited on Flyway's own transaction and never finished. Runbook `docs/runbooks/migrations.md`.
+  - `load/history.sh` measures the history (plans and p95); `login-check.sh` can keep its token
+    (`TOKEN_FILE`) and accepts a piped password with no final newline.
 - 2026-12-16: #147, the login's sessions in Redis.
   - auth-service keeps its HTTP sessions in Redis (Spring Session), keys `paylink:auth:session:*`,
     15 minutes. A session it can't read means a new login, not a 500. Redis down: logins get 503,
