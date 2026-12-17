@@ -1,0 +1,48 @@
+== wallet account a0dacf24-178c-4600-a0b0-a0fd5b88ceef: the page
+Limit  (cost=0.43..78.98 rows=20 width=74) (actual time=0.041..0.044 rows=20 loops=1)
+  Buffers: shared hit=3 read=1
+  ->  Index Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..279.27 rows=71 width=74) (actual time=0.040..0.043 rows=20 loops=1)
+        Index Cond: (account_id = 'a0dacf24-178c-4600-a0b0-a0fd5b88ceef'::uuid)
+        Buffers: shared hit=3 read=1
+Planning:
+  Buffers: shared hit=156
+Planning Time: 0.597 ms
+Execution Time: 0.084 ms
+== wallet account a0dacf24-178c-4600-a0b0-a0fd5b88ceef: the count
+Aggregate  (cost=9.85..9.86 rows=1 width=8) (actual time=0.035..0.035 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Only Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..9.67 rows=71 width=8) (actual time=0.027..0.030 rows=50 loops=1)
+        Index Cond: (account_id = 'a0dacf24-178c-4600-a0b0-a0fd5b88ceef'::uuid)
+        Heap Fetches: 0
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=120 read=1
+Planning Time: 0.617 ms
+Execution Time: 0.086 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the page
+Limit  (cost=0.43..3.33 rows=20 width=74) (actual time=0.022..0.029 rows=20 loops=1)
+  Buffers: shared hit=5
+  ->  Index Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..146955.58 rows=1013625 width=74) (actual time=0.022..0.027 rows=20 loops=1)
+        Index Cond: (account_id = '00000000-0000-0000-0000-000000000001'::uuid)
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=156
+Planning Time: 0.530 ms
+Execution Time: 0.065 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the count
+Finalize Aggregate  (cost=39554.93..39554.94 rows=1 width=8) (actual time=36.372..38.598 rows=1 loops=1)
+  Buffers: shared hit=6129 read=29
+  ->  Gather  (cost=39554.71..39554.92 rows=2 width=8) (actual time=36.295..38.593 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=6129 read=29
+        ->  Partial Aggregate  (cost=38554.71..38554.72 rows=1 width=8) (actual time=33.874..33.875 rows=1 loops=3)
+              Buffers: shared hit=6129 read=29
+              ->  Parallel Index Only Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..37498.85 rows=422344 width=8) (actual time=0.029..23.527 rows=333490 loops=3)
+                    Index Cond: (account_id = '00000000-0000-0000-0000-000000000001'::uuid)
+                    Heap Fetches: 398
+                    Buffers: shared hit=6129 read=29
+Planning:
+  Buffers: shared hit=121
+Planning Time: 0.535 ms
+Execution Time: 38.674 ms

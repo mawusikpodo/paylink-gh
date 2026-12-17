@@ -102,3 +102,5 @@ timeout path. Stubs (WireMock) and consumer contracts arrive with Phase 4.
 - **Performance work, on purpose.** History uses `OFFSET` paging and there is no
   `ledger_entry(account_id, created_at)` index. Phase 7 measures p95 on a realistic volume, then adds
   the index and keyset paging, so the before/after numbers are real.
+  (Update: #145 added the index in Phase 5, measured at 2 million entries; p95 674 ms to 10.6 ms.
+  Keyset paging is still Phase 7's.)

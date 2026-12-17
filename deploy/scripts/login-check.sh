@@ -6,6 +6,8 @@
 #   deploy/scripts/login-check.sh https://login.<domain> <username>        # asks for the password
 #   CA=~/.kube/paylink-k3d-ca.pem deploy/scripts/login-check.sh https://login.127.0.0.1.sslip.io <username>
 #   API=https://api.<domain> deploy/scripts/login-check.sh ...   # and the gateway accepts the token
+#   TOKEN_FILE=<path> deploy/scripts/login-check.sh ...  # and keeps the access token there (mode 600),
+#                                                        # for a measurement that needs a real login
 #
 # The password is read from the terminal (or stdin), never from the command line.
 set -euo pipefail
@@ -14,7 +16,9 @@ auth=${1%/} username=$2
 client=${CLIENT_ID:-paylink-web}
 redirect=${REDIRECT_URI:-http://localhost:5173/callback}
 
-if [[ -t 0 ]]; then read -rsp "Password for $username: " password; echo >&2; else read -r password; fi
+# From a pipe the password may have no final newline (kubectl ... | base64 -d): read then returns
+# non-zero with the password read, and set -e would end the script without a word.
+if [[ -t 0 ]]; then read -rsp "Password for $username: " password; echo >&2; else read -r password || true; fi
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 jar="$work/cookies"
@@ -22,6 +26,7 @@ c() { curl -sS ${CA:+--cacert "$CA"} -b "$jar" -c "$jar" "$@"; }
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 location() { c -o /dev/null -w '%{redirect_url}' "$@"; }
 fail() { echo "FAILED: $*" >&2; exit 1; }
+[[ -n $password ]] || fail "no password"
 
 verifier=$(openssl rand 32 | b64url)
 challenge=$(printf '%s' "$verifier" | openssl dgst -sha256 -binary | b64url)
@@ -56,6 +61,7 @@ echo "3. code: issued to $redirect"
 token=$(c "$auth/oauth2/token" -d grant_type=authorization_code --data-urlencode "code=$(printf '%b' "${code//%/\\x}")" \
   --data-urlencode "redirect_uri=$redirect" -d "client_id=$client" -d "code_verifier=$verifier" | jq -r '.access_token // empty')
 [[ -n $token ]] || fail "no access token"
+if [[ -n ${TOKEN_FILE:-} ]]; then (umask 077; printf '%s' "$token" > "$TOKEN_FILE"); fi
 echo "4. token: issued. Its claims:"
 cut -d. -f2 <<< "$token" | tr '_-' '/+' | { b=$(cat); while (( ${#b} % 4 )); do b+='='; done; base64 -d <<< "$b"; } \
   | jq '{iss, sub, aud, scope, roles, expires: (.exp | todate)}'
