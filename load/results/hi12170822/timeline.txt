@@ -1,0 +1,16 @@
+[08:22:44] Run hi12170822 (after, V5 applied by Flyway on deploy): history through https://api.127.0.0.1.sslip.io, 5 users for 60s
+ledger: 2023204 entries, 475 MB; indexes: ledger_entry_account_history_idx, ledger_entry_pkey, ledger_entry_posting_uk
+== wallet account 85048098-9adf-4108-b431-f986e929a4bb: the page
+->  Index Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..279.27 rows=71 width=74) (actual time=0.032..0.039 rows=20 loops=1)
+Execution Time: 0.076 ms
+== wallet account 85048098-9adf-4108-b431-f986e929a4bb: the count
+->  Index Only Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..9.67 rows=71 width=8) (actual time=0.026..0.029 rows=50 loops=1)
+Execution Time: 0.083 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the page
+->  Index Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..146955.58 rows=1013625 width=74) (actual time=0.029..0.034 rows=20 loops=1)
+Execution Time: 0.070 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the count
+->  Parallel Index Only Scan using ledger_entry_account_history_idx on ledger_entry  (cost=0.43..37498.85 rows=422344 width=8) (actual time=0.023..31.579 rows=333490 loops=3)
+Execution Time: 46.403 ms
+[08:22:46] k6: 5 users for 60s
+[08:23:47] Results in load/results/hi12170822

@@ -409,6 +409,13 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-17: #129's merge-to-running, measured on #152 and #153 (`docs/metrics.md`).
+  - #152, all eight apps: CI 14.1 min on its clean attempt, then 2 min 24 s from the tag commit to
+    every pod ready. About 16.5 min from merge to running.
+  - Both merges needed a CI rerun for outside services (Docker Hub, Maven Central). #153's cluster
+    half was lost to the laptop sleeping.
+  - `deploy/scripts/deploy-timing.sh` keeps watching; the third merge is the next that changes an
+    app (#131). #129 closes then.
 - 2026-12-17: #145, the ledger's history index.
   - account-service V5 adds `ledger_entry (account_id, created_at DESC, id DESC)`, built
     `CONCURRENTLY`. At 2 million entries a wallet's history p95 went from 674 ms to 10.6 ms.
