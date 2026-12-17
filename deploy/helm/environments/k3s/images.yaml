@@ -1,11 +1,11 @@
 # Written by deploy/scripts/deploy-images.sh (#129): by CI after publishing the images, or by
 # its rollback command. Argo CD reads it with the charts on this branch. Do not edit by hand.
 # The newest commit of main deployed: an older one's late bump is ignored.
-sourceCommit: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
+sourceCommit: "9f1e85f50dea54eefbb0e7e6f114f5408a882a0a"
 imageTags:
   api-gateway: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
   auth-service: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
-  account-service: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
+  account-service: "9f1e85f50dea54eefbb0e7e6f114f5408a882a0a"
   transfer-service: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
   onboarding-service: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
   notification-service: "11dcf2d84985d162d5088dcae7ae61d27817cd14"
@@ -15,7 +15,7 @@ imageTags:
 contentKeys:
   api-gateway: "a20e7792db538720"
   auth-service: "682488f20f71c8fe"
-  account-service: "30eae5cc647dc4f6"
+  account-service: "2323b7215a27a1b1"
   transfer-service: "df0db1a174a2c030"
   onboarding-service: "d2211da61135c79c"
   notification-service: "048a3ec896e52697"
