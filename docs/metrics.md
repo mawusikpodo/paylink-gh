@@ -325,7 +325,7 @@ pods' Ready times.
 | --- | --- | --- | --- | --- |
 | #152 (`11dcf2d`) | all 8 | 14.1 min on its clean attempt¹ | **2 min 24 s**: Argo CD started in 40 s; 7 apps ready, two at a time² | ≈ 16.5 min |
 | #153 (`9f1e85f`) | account-service | ≈ 16.4 min had its one flaky job passed³ | not measured: the laptop was asleep⁴ | — |
-| third | | from `deploy-timing.sh` on the next merge that changes an app | | |
+| #155 (`da4a78e`) | all 8 | **16 min 34 s**, first attempt⁵ | **2 min 1 s**⁶ | **18 min 35 s** |
 
 1. Docker Hub refused CI's anonymous pulls for three hours (401, then 429 "too many failed login
    attempts"); the run passed on its fourth attempt. That attempt took 12 min 55 s from start to
@@ -336,11 +336,16 @@ pods' Ready times.
    image job hit Maven Central's 429 and was rerun 20 minutes later. Publishing took 5 min 11 s.
 4. The tag commit was pushed at 01:02; the laptop, and k3d with it, woke at 08:21. V5 itself ran in
    1.62 s on 2 million rows during that rollout.
+5. Merge 17:15:29; integration tests 9 min 19 s; publishing the images 4 min 30 s; tag commit
+   17:32:03. Recorded end to end by `deploy-timing.sh`, nothing rerun.
+6. Tag commit 17:32:03; the last of the 8 pods Ready 17:34:04. Within 23 s of #152's.
 
 - Where the time goes: about 9 of CI's 14 to 16 minutes are the integration tests and publishing
   the images. Argo CD adds at most its polling interval (60 s plus up to 30 s of jitter).
-- Flaky outside services cost far more than the pipeline itself: two of two merges needed a rerun
-  (Docker Hub, Maven Central).
+- A clean merge of every app takes about 18.5 minutes to running; the cluster's part is a steady
+  2 minutes.
+- Flaky outside services cost far more than the pipeline itself: two of three merges needed a
+  rerun (Docker Hub, Maven Central), one of them for three hours.
 - `deploy/scripts/deploy-timing.sh watch` records merges end to end in
   `~/.local/share/paylink/deploy-timing/timings.tsv`. It skips a deploy first seen more than 2
   minutes after its push (the laptop was asleep), and retries network failures.

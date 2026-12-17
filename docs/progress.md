@@ -421,8 +421,8 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
     every pod ready. About 16.5 min from merge to running.
   - Both merges needed a CI rerun for outside services (Docker Hub, Maven Central). #153's cluster
     half was lost to the laptop sleeping.
-  - `deploy/scripts/deploy-timing.sh` keeps watching; the third merge is the next that changes an
-    app (#131). #129 closes then.
+  - Third merge, #155 (#131's audit log, all eight apps), recorded end to end with no rerun:
+    16 min 34 s of CI, 2 min 1 s in the cluster, 18 min 35 s from merge to running. #129 closed.
 - 2026-12-17: #145, the ledger's history index.
   - account-service V5 adds `ledger_entry (account_id, created_at DESC, id DESC)`, built
     `CONCURRENTLY`. At 2 million entries a wallet's history p95 went from 674 ms to 10.6 ms.
