@@ -2,6 +2,7 @@ package gh.paylink.onboarding.service;
 
 import gh.paylink.common.ErrorCode;
 import gh.paylink.common.PayLinkException;
+import gh.paylink.common.audit.AuditTrail;
 import gh.paylink.onboarding.client.AccountClient;
 import gh.paylink.onboarding.documents.DocumentStore;
 import gh.paylink.onboarding.domain.Signup;
@@ -41,14 +42,16 @@ public class KycService {
     private final AccountClient accounts;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final AuditTrail audit;
 
     public KycService(SignupRepository signups, DocumentStore documents, AccountClient accounts, Clock clock,
-                      TransactionTemplate tx) {
+                      TransactionTemplate tx, AuditTrail audit) {
         this.signups = signups;
         this.documents = documents;
         this.accounts = accounts;
         this.clock = clock;
         this.tx = tx;
+        this.audit = audit;
     }
 
     /** A selfie: its bytes and the image type its first bytes show. */
@@ -102,23 +105,36 @@ public class KycService {
      * Opens the wallet, then records the approval. Under the row lock, so two admins cannot open two
      * wallets; if account-service fails, nothing changes here and approving again is safe.
      */
+    /** Audited (#131): a success in the approval's transaction, a failure on its own. */
     public Signup approve(UUID signupId, String admin) {
-        return tx.execute(status -> {
-            Signup signup = lockForReview(signupId, "approve");
-            UUID wallet = accounts.openWallet(signup.getFullName(), signup.getPhoneNumber(), signup.getAuthUserId());
-            signup.approve(wallet, admin, clock.instant());
-            log.info("Sign-up {} approved by {}; wallet {} opened", signup.getId(), admin, wallet);
-            return signup;
-        });
+        try {
+            return tx.execute(status -> {
+                Signup signup = lockForReview(signupId, "approve");
+                UUID wallet = accounts.openWallet(signup.getFullName(), signup.getPhoneNumber(), signup.getAuthUserId());
+                signup.approve(wallet, admin, clock.instant());
+                audit.succeeded(admin, "KYC_APPROVE", signupId.toString(), "wallet " + wallet);
+                log.info("Sign-up {} approved by {}; wallet {} opened", signup.getId(), admin, wallet);
+                return signup;
+            });
+        } catch (RuntimeException e) {
+            audit.failed(admin, "KYC_APPROVE", signupId.toString(), e);
+            throw e;
+        }
     }
 
     public Signup reject(UUID signupId, String reason, String admin) {
-        return tx.execute(status -> {
-            Signup signup = lockForReview(signupId, "reject");
-            signup.reject(reason.strip(), admin, clock.instant());
-            log.info("Sign-up {} rejected by {}", signup.getId(), admin);
-            return signup;
-        });
+        try {
+            return tx.execute(status -> {
+                Signup signup = lockForReview(signupId, "reject");
+                signup.reject(reason.strip(), admin, clock.instant());
+                audit.succeeded(admin, "KYC_REJECT", signupId.toString(), "reason: " + reason.strip());
+                log.info("Sign-up {} rejected by {}", signup.getId(), admin);
+                return signup;
+            });
+        } catch (RuntimeException e) {
+            audit.failed(admin, "KYC_REJECT", signupId.toString(), e);
+            throw e;
+        }
     }
 
     private Signup lockForReview(UUID signupId, String action) {

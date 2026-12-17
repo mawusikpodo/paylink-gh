@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -25,6 +26,9 @@ class AccountApiIT extends IntegrationTest {
 
     @Autowired
     private MockMvcTester mvc;
+
+    @Autowired
+    private JdbcClient audit;
 
     @Test
     void onboardingOpensAWalletAndItsOwnerReadsItBack() {
@@ -44,6 +48,28 @@ class AccountApiIT extends IntegrationTest {
                 .hasPathSatisfying("$.customer.fullName", v -> v.assertThat().isEqualTo("Ama Mensah"));
         assertThat(get("/accounts/" + id + "/balance", owner)).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.availableBalance", v -> v.assertThat().asNumber().isEqualTo(0.0));
+    }
+
+    /** #131: opening an account is audited with who asked; a refused one is recorded against the login. */
+    @Test
+    void openingAnAccountIsAudited() {
+        UUID adminId = UUID.randomUUID();
+        UUID login = UUID.randomUUID();
+        String phone = randomGhanaPhone();
+        MvcTestResult byAdmin = post("/accounts", TOKENS.admin(adminId), """
+                {"fullName": "Esi Ansah", "phoneNumber": "%s", "authUserId": "%s"}""".formatted(phone, login));
+        assertThat(byAdmin).hasStatus(201);
+        String account = byAdmin.getResponse().getHeader("Location").replace("/accounts/", "");
+
+        assertThat(audit.sql("SELECT actor || ' ' || action || ' ' || outcome FROM audit_log WHERE target = ?")
+                .param(account).query(String.class).list()).containsExactly(adminId + " ACCOUNT_OPEN SUCCEEDED");
+
+        assertThat(post("/accounts", onboarding, """
+                {"fullName": "Esi Again", "phoneNumber": "%s", "authUserId": "%s"}""".formatted(phone, login)))
+                .hasStatus(409);
+        assertThat(audit.sql("SELECT actor || ' ' || outcome || ' ' || detail FROM audit_log WHERE target = ?")
+                .param("login " + login).query(String.class).list())
+                .containsExactly("onboarding-service FAILED CUSTOMER_ALREADY_EXISTS: A customer with this phone number already exists");
     }
 
     @Test

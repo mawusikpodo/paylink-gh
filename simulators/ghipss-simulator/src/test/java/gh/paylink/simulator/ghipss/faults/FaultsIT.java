@@ -11,6 +11,8 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** #51: the faults shared with momo-simulator work here too, through /admin/faults on the management port. */
 class FaultsIT extends IntegrationTest {
@@ -25,7 +27,15 @@ class FaultsIT extends IntegrationTest {
         assertThat(changed.statusCode()).isEqualTo(200);
         assertThat(faults.current().rejectionRate()).isEqualTo(0.25);
         assertThat(get("/admin/faults", CLIENT).statusCode()).isEqualTo(404);
+        // #131: the change is on record.
+        assertThat(jdbc.sql("SELECT action || ' ' || outcome || ' ' || actor FROM audit_log ORDER BY id DESC LIMIT 1")
+                .query(String.class).single()).isEqualTo("FAULTS_CHANGE SUCCEEDED management-port@127.0.0.1");
+        assertThat(jdbc.sql("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").query(String.class).single())
+                .contains("rejectionRate=0.25");
     }
+
+    @Autowired
+    JdbcClient jdbc;
 
     @Test
     void aFailureIs503AndRecordsNothing() throws Exception {

@@ -409,6 +409,13 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-17: #131, an audit log of privileged actions.
+  - `audit_log` in onboarding-service (KYC approve and reject), account-service (opening an
+    account) and both simulators (the fault switch). Actor, action, target, time, outcome and
+    correlation id. A trigger makes it append-only, even for the superuser the services connect as.
+  - `AuditTrail` in `libs/common`: a success commits with the action, a failure is written on its
+    own. One canonical SQL file; a test fails if a service's copy differs.
+  - Gap for #130: a least-privilege database user per service, so even DDL can't touch the log.
 - 2026-12-17: #129's merge-to-running, measured on #152 and #153 (`docs/metrics.md`).
   - #152, all eight apps: CI 14.1 min on its clean attempt, then 2 min 24 s from the tag commit to
     every pod ready. About 16.5 min from merge to running.
