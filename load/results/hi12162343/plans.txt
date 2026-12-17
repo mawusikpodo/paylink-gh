@@ -1,0 +1,76 @@
+== wallet account 797d1fcd-23ba-4ea2-9814-03caeb3d1dba: the page
+Limit  (cost=38580.72..38583.05 rows=20 width=74) (actual time=33.573..35.332 rows=20 loops=1)
+  Buffers: shared hit=1259 read=25853
+  ->  Gather Merge  (cost=38580.72..38587.72 rows=60 width=74) (actual time=33.571..35.329 rows=20 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1259 read=25853
+        ->  Sort  (cost=37580.69..37580.77 rows=30 width=74) (actual time=31.565..31.566 rows=7 loops=3)
+              Sort Key: created_at DESC, id DESC
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=1259 read=25853
+              Worker 0:  Sort Method: top-N heapsort  Memory: 30kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=30 width=74) (actual time=30.949..31.427 rows=17 loops=3)
+                    Filter: (account_id = '797d1fcd-23ba-4ea2-9814-03caeb3d1dba'::uuid)
+                    Rows Removed by Filter: 674385
+                    Buffers: shared hit=1171 read=25853
+Planning:
+  Buffers: shared hit=130
+Planning Time: 0.444 ms
+Execution Time: 35.411 ms
+== wallet account 797d1fcd-23ba-4ea2-9814-03caeb3d1dba: the count
+Finalize Aggregate  (cost=38580.25..38580.26 rows=1 width=8) (actual time=33.946..35.666 rows=1 loops=1)
+  Buffers: shared hit=1267 read=25757
+  ->  Gather  (cost=38580.03..38580.24 rows=2 width=8) (actual time=33.820..35.660 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1267 read=25757
+        ->  Partial Aggregate  (cost=37580.03..37580.04 rows=1 width=8) (actual time=31.694..31.695 rows=1 loops=3)
+              Buffers: shared hit=1267 read=25757
+              ->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=30 width=8) (actual time=31.203..31.690 rows=17 loops=3)
+                    Filter: (account_id = '797d1fcd-23ba-4ea2-9814-03caeb3d1dba'::uuid)
+                    Rows Removed by Filter: 674385
+                    Buffers: shared hit=1267 read=25757
+Planning:
+  Buffers: shared hit=94
+Planning Time: 0.378 ms
+Execution Time: 35.744 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the page
+Limit  (cost=49864.28..49866.61 rows=20 width=74) (actual time=139.596..141.350 rows=20 loops=1)
+  Buffers: shared hit=1451 read=25661
+  ->  Gather Merge  (cost=49864.28..148820.39 rows=848136 width=74) (actual time=139.595..141.347 rows=20 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1451 read=25661
+        ->  Sort  (cost=48864.26..49924.43 rows=424068 width=74) (actual time=137.556..137.557 rows=19 loops=3)
+              Sort Key: created_at DESC, id DESC
+              Sort Method: top-N heapsort  Memory: 30kB
+              Buffers: shared hit=1451 read=25661
+              Worker 0:  Sort Method: top-N heapsort  Memory: 30kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 30kB
+              ->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=424068 width=74) (actual time=0.019..50.488 rows=333490 loops=3)
+                    Filter: (account_id = '00000000-0000-0000-0000-000000000001'::uuid)
+                    Rows Removed by Filter: 340911
+                    Buffers: shared hit=1363 read=25661
+Planning:
+  Buffers: shared hit=130
+Planning Time: 0.434 ms
+Execution Time: 141.423 ms
+== busiest account 00000000-0000-0000-0000-000000000001: the count
+Finalize Aggregate  (cost=39640.34..39640.35 rows=1 width=8) (actual time=50.624..52.533 rows=1 loops=1)
+  Buffers: shared hit=1459 read=25565
+  ->  Gather  (cost=39640.13..39640.34 rows=2 width=8) (actual time=50.531..52.526 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1459 read=25565
+        ->  Partial Aggregate  (cost=38640.13..38640.14 rows=1 width=8) (actual time=48.423..48.424 rows=1 loops=3)
+              Buffers: shared hit=1459 read=25565
+              ->  Parallel Seq Scan on ledger_entry  (cost=0.00..37579.96 rows=424068 width=8) (actual time=0.019..37.600 rows=333490 loops=3)
+                    Filter: (account_id = '00000000-0000-0000-0000-000000000001'::uuid)
+                    Rows Removed by Filter: 340911
+                    Buffers: shared hit=1459 read=25565
+Planning:
+  Buffers: shared hit=94
+Planning Time: 0.355 ms
+Execution Time: 52.617 ms

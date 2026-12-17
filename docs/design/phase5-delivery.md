@@ -418,6 +418,27 @@ the bytes CI tested on `main`.
 - **Polling, not a webhook.** Argo CD checks Git every 60 s plus up to 30 s of jitter. A webhook
   would need Argo CD reachable from GitHub, which #127 deliberately avoided.
 
+### Decided while building (#145)
+
+- **The history index comes now, not in Phase 7.** #126 showed that a wallet's history read all
+  2 million ledger entries. Phase 7 still does keyset paging and measures it; it starts from these
+  numbers instead of from a full scan.
+- **`(account_id, created_at DESC, id DESC)`:** the page's filter and its exact order, so Postgres
+  reads the first 20 entries and stops. The count query reads only the index (index-only scan).
+- **Built `CONCURRENTLY`.** On k3d's 2 million entries a plain build took 0.98 s and held up every
+  posting for as long; the slowest test write waited 983 ms. A concurrent build took 1.54 s, and
+  the slowest write took 125 ms (median 84 ms). The cost is a slower build and no transaction.
+  Both builds were measured with the same rolled-back inserts running every 100 ms.
+- **Flyway's lock is session-level in account-service** (`spring.flyway.postgresql.transactional-lock:
+  false`). With the default, Flyway holds its lock in an open transaction. `CREATE INDEX
+  CONCURRENTLY` waits for every older transaction, so the migration waited on Flyway, forever.
+  The integration tests found it.
+- **V5 drops any leftover index first.** A concurrent build that fails leaves an invalid index of
+  the same name; dropping it makes V5 safe to run again (`docs/runbooks/migrations.md`).
+- **Still slow: the busiest account's count.** The FUNDING account has a million entries, and the
+  count reads a million index entries: 39 ms, from 53 ms. No customer has that history, and
+  keyset paging (Phase 7) does without the count.
+
 ## Order of work
 
 1. #120: this note and ADR 006.
