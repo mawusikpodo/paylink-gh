@@ -3,10 +3,21 @@ package gh.paylink.simulator.faults;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+import gh.paylink.common.audit.AuditTrail;
 import java.time.Duration;
 import java.util.random.RandomGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.endpoint.InvalidEndpointRequestException;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * {@code /admin/faults} (#78): how a chaos run sets and clears faults on a running simulator. A
@@ -16,6 +27,38 @@ class FaultsEndpointTest {
 
     private final FaultInjector injector = new FaultInjector(RandomGenerator.getDefault());
     private final FaultsEndpoint endpoint = new FaultsEndpoint(injector);
+
+    /** #131: with an audit trail, each change is recorded; the actor is the port and the caller's address. */
+    @Test
+    void changesAreAuditedWithTheCallersAddress() {
+        AuditTrail audit = mock(AuditTrail.class);
+        FaultsEndpoint audited = new FaultsEndpoint(injector, audit);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("10.42.0.7");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            audited.change(0.2, null, null, null, null, null, null);
+            verify(audit).succeeded(eq("management-port@10.42.0.7"), eq("FAULTS_CHANGE"), eq("faults"),
+                    startsWith("now Faults[failureRate=0.2,"));
+
+            assertThatExceptionOfType(InvalidEndpointRequestException.class)
+                    .isThrownBy(() -> audited.change(null, 3.0, null, null, null, null, null));
+            verify(audit).failed(eq("management-port@10.42.0.7"), eq("FAULTS_CHANGE"), eq("faults"),
+                    any(IllegalArgumentException.class));
+
+            audited.reset();
+            verify(audit).succeeded(eq("management-port@10.42.0.7"), eq("FAULTS_RESET"), eq("faults"), anyString());
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void outsideARequestTheAddressIsUnknown() {
+        AuditTrail audit = mock(AuditTrail.class);
+        new FaultsEndpoint(injector, audit).reset();
+        verify(audit).succeeded(eq("management-port@unknown"), eq("FAULTS_RESET"), eq("faults"), anyString());
+    }
 
     @Test
     void readingShowsTheFaultsInForce() {

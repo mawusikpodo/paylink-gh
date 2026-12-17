@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.client.RestClient;
@@ -26,6 +27,9 @@ class KycApiIT extends IntegrationTest {
 
     @Autowired
     private MockMvcTester mvc;
+
+    @Autowired
+    private JdbcClient audit;
 
     private final String admin = TOKENS.admin(UUID.randomUUID());
 
@@ -120,6 +124,33 @@ class KycApiIT extends IntegrationTest {
         assertThat(decide(signup, "approve", null)).hasStatusOk();
         assertThat(decide(signup, "approve", null)).hasStatus(409);
         assertThat(decide(signup, "reject", "{\"reason\": \"x\"}")).hasStatus(409);
+    }
+
+    /** #131: who approved, when, and with which request; a refused second try is on record too. */
+    @Test
+    void anApprovalLeavesOneAuditRowAndARefusedRetryAnother() throws Exception {
+        String ama = TOKENS.customer(verifiedCustomer("Ama Mensah", newPhoneNumber()));
+        UUID signup = UUID.fromString(JsonPath.read(body(kyc(ama, newGhanaCard(), "1994-03-21", JPEG)), "$.signupId"));
+
+        MvcTestResult approved = mvc.post().uri("/onboarding/signups/" + signup + "/approve")
+                .header("Authorization", "Bearer " + admin).header("X-Correlation-Id", "audit-131-" + signup).exchange();
+        assertThat(approved).hasStatusOk();
+        String reviewer = JsonPath.read(body(approved), "$.reviewedBy");
+        String wallet = JsonPath.read(body(approved), "$.walletId");
+
+        var rows = audit.sql("SELECT actor, action, outcome, correlation_id, detail FROM audit_log WHERE target = ? ORDER BY id")
+                .param(signup.toString()).query().listOfRows();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst()).containsEntry("actor", reviewer).containsEntry("action", "KYC_APPROVE")
+                .containsEntry("outcome", "SUCCEEDED").containsEntry("correlation_id", "audit-131-" + signup)
+                .containsEntry("detail", "wallet " + wallet);
+
+        assertThat(decide(signup, "approve", null)).hasStatus(409);
+        var retry = audit.sql("SELECT outcome, detail FROM audit_log WHERE target = ? ORDER BY id")
+                .param(signup.toString()).query().listOfRows();
+        assertThat(retry).hasSize(2);
+        assertThat(retry.getLast()).containsEntry("outcome", "FAILED");
+        assertThat((String) retry.getLast().get("detail")).startsWith("ONBOARDING_STEP_NOT_ALLOWED: ");
     }
 
     @Test

@@ -8,6 +8,7 @@ import gh.paylink.account.domain.LedgerEntry;
 import gh.paylink.account.domain.LedgerEntryRepository;
 import gh.paylink.common.ErrorCode;
 import gh.paylink.common.PayLinkException;
+import gh.paylink.common.audit.AuditTrail;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -22,26 +23,41 @@ public class AccountService {
     private final CustomerRepository customers;
     private final AccountRepository accounts;
     private final LedgerEntryRepository entries;
+    private final AuditTrail audit;
 
-    public AccountService(CustomerRepository customers, AccountRepository accounts, LedgerEntryRepository entries) {
+    public AccountService(CustomerRepository customers, AccountRepository accounts, LedgerEntryRepository entries,
+                          AuditTrail audit) {
         this.customers = customers;
         this.accounts = accounts;
         this.entries = entries;
+        this.audit = audit;
     }
 
     /** A wallet together with its owner; the owner is empty for system accounts. */
     public record AccountView(Account account, Optional<Customer> customer) {
     }
 
+    /**
+     * Audited (#131): by onboarding-service after a KYC approval, or by an ADMIN. A failure is
+     * recorded against the login, not the phone number.
+     */
     @Transactional
     public AccountView openWallet(String fullName, String phoneNumber, UUID authUserId) {
-        // The unique constraints still catch a race between two sign-ups with the same number or login.
-        if (customers.existsByPhoneNumber(phoneNumber) || customers.existsByAuthUserId(authUserId)) {
-            throw new PayLinkException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
+        String actor = AuditTrail.currentActor();
+        try {
+            // The unique constraints still catch a race between two sign-ups with the same number or login.
+            if (customers.existsByPhoneNumber(phoneNumber) || customers.existsByAuthUserId(authUserId)) {
+                throw new PayLinkException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
+            }
+            Customer customer = customers.save(new Customer(fullName.strip(), phoneNumber, authUserId));
+            Account wallet = accounts.save(Account.openWallet(customer.getId()));
+            audit.succeeded(actor, "ACCOUNT_OPEN", wallet.getId().toString(),
+                    "customer " + customer.getId() + ", login " + authUserId);
+            return new AccountView(wallet, Optional.of(customer));
+        } catch (RuntimeException e) {
+            audit.failed(actor, "ACCOUNT_OPEN", "login " + authUserId, e);
+            throw e;
         }
-        Customer customer = customers.save(new Customer(fullName.strip(), phoneNumber, authUserId));
-        Account wallet = accounts.save(Account.openWallet(customer.getId()));
-        return new AccountView(wallet, Optional.of(customer));
     }
 
     @Transactional(readOnly = true)

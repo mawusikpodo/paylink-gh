@@ -45,6 +45,36 @@ class FaultsIT extends IntegrationTest {
         assertThat(get("/actuator/health", null).statusCode()).isEqualTo(404);
     }
 
+    /** #131: each change through the switch leaves one row, a refused one included. */
+    @Test
+    void everyChangeOfTheSwitchIsAudited() throws Exception {
+        long before = auditRows();
+
+        assertThat(adminPost("/admin/faults", "{\"failureRate\": 0.131}").statusCode()).isEqualTo(200);
+        assertThat(auditRows()).isEqualTo(before + 1);
+        var change = lastAuditRow();
+        assertThat(change).containsEntry("action", "FAULTS_CHANGE").containsEntry("target", "faults")
+                .containsEntry("outcome", "SUCCEEDED");
+        assertThat((String) change.get("actor")).isEqualTo("management-port@127.0.0.1");
+        assertThat((String) change.get("detail")).startsWith("now Faults[failureRate=0.131,").contains("; was Faults[");
+
+        assertThat(adminPost("/admin/faults", "{\"timeoutRate\": 2}").statusCode()).isEqualTo(400);
+        assertThat(lastAuditRow()).containsEntry("outcome", "FAILED");
+
+        http.send(HttpRequest.newBuilder(admin("/admin/faults")).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(lastAuditRow()).containsEntry("action", "FAULTS_RESET").containsEntry("outcome", "SUCCEEDED");
+        assertThat(auditRows()).isEqualTo(before + 3);
+    }
+
+    private long auditRows() {
+        return jdbc.sql("SELECT count(*) FROM audit_log").query(Long.class).single();
+    }
+
+    private java.util.Map<String, Object> lastAuditRow() {
+        return jdbc.sql("SELECT actor, action, target, outcome, detail FROM audit_log ORDER BY id DESC LIMIT 1")
+                .query().singleRow();
+    }
+
     @Test
     void aFailureIs503AndRecordsNothing() throws Exception {
         String reference = newReference();
