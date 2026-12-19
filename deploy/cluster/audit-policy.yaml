@@ -1,0 +1,78 @@
+# Kubernetes API audit policy (#130, docs/design/cluster-hardening.md): who changed what, and who
+# looked inside a pod. k3s's API server reads it from /etc/rancher/k3s/audit-policy.yaml
+# (k3s-config.yaml; on k3d, k3d-up.sh puts it there). The first matching rule wins.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# The request as it arrived is enough: no separate RequestReceived event.
+omitStages: [RequestReceived]
+rules:
+  # Noise: health checks, and the system's own reads and leader elections.
+  - level: None
+    nonResourceURLs: [/healthz*, /livez*, /readyz*, /version, /metrics, /openapi*]
+  # (A person's admin kubeconfig is in system:masters: its reads stay logged.)
+  - level: None
+    verbs: [get, list, watch]
+    userGroups: [system:nodes, system:serviceaccounts:kube-system, system:serviceaccounts:argocd,
+                 system:serviceaccounts:cert-manager]
+  - level: None
+    verbs: [get, list, watch]
+    users: [system:kube-proxy, system:kube-scheduler, system:kube-controller-manager, system:apiserver,
+            system:k3s-controller]
+  - level: None
+    users: [k3s-cloud-controller-manager, system:k3s-supervisor]
+    verbs: [get, list, watch]
+  # The system's own bookkeeping: status reports, endpoints, and checking who a caller is.
+  - level: None
+    userGroups: [system:nodes, system:serviceaccounts:kube-system]
+    resources:
+      - group: ""
+        resources: [pods/status, nodes/status, endpoints]
+      - group: apps
+        resources: [deployments/status, replicasets/status, statefulsets/status, daemonsets/status]
+      - group: discovery.k8s.io
+        resources: [endpointslices]
+      - group: authentication.k8s.io
+        resources: [tokenreviews]
+      - group: authorization.k8s.io
+        resources: [subjectaccessreviews]
+  # Argo CD's notes on its own Applications (what it deployed to paylink stays logged).
+  - level: None
+    userGroups: [system:serviceaccounts:argocd]
+    resources:
+      - group: argoproj.io
+        resources: [applications, applications/status]
+  - level: None
+    resources:
+      - group: coordination.k8s.io
+        resources: [leases]
+  - level: None
+    resources:
+      - group: ""
+        resources: [events]
+      - group: events.k8s.io
+        resources: [events]
+
+  # Secrets and anything carrying a token: who and when, never the values.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets, configmaps, serviceaccounts/token]
+      - group: authentication.k8s.io
+        resources: [tokenreviews, tokenrequests]
+      - group: bitnami.com
+        resources: [sealedsecrets]
+
+  # Getting inside a pod: exec, attach, port-forward. The request in full (the command run).
+  - level: Request
+    resources:
+      - group: ""
+        resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, services/proxy]
+
+  # Who may do what: every change to RBAC, in full.
+  - level: RequestResponse
+    verbs: [create, update, patch, delete, deletecollection]
+    resources:
+      - group: rbac.authorization.k8s.io
+
+  # Every other change, and reads by people (not by the system's own components): who and when.
+  - level: Metadata

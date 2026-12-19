@@ -8,6 +8,8 @@
 #   deploy/scripts/k3d-up.sh apps        # again after a rebuild: re-import images, roll the apps
 #   deploy/scripts/k3d-up.sh data        # again after a change to the data chart (backups, #126)
 #   deploy/scripts/k3d-up.sh edge        # again after a change to the edge (cert-manager, #127)
+#   deploy/scripts/k3d-up.sh hardening   # again after a change to #130's cluster controls (namespace,
+#                                        # audit policy, support RBAC, the database users' Secret)
 #   k3d cluster delete paylink           # all of it, volumes included
 #
 # The laptop reaches the gateway at https://api.127.0.0.1.sslip.io and the login at
@@ -67,7 +69,50 @@ cluster() {
   fi
   mkdir -p "$(dirname "$KUBECONFIG")"
   (umask 077 && k3d kubeconfig get "$CLUSTER" > "$KUBECONFIG")
-  kubectl apply -f "$helm_dir/namespace.yaml" > /dev/null
+  audit_log
+  namespace
+  kubectl apply -f deploy/cluster/support-rbac.yaml > /dev/null
+}
+
+# The namespace and its default policies. Denying egress cuts off an app whose own policy lists no
+# destinations yet (a cluster from before #130): until every app's has them, that one waits.
+namespace() {
+  local d without=()
+  for d in $(kubectl -n paylink get deploy -o name 2> /dev/null | cut -d/ -f2); do
+    [[ $(kubectl -n paylink get networkpolicy "$d" -o jsonpath='{.spec.policyTypes}' 2> /dev/null) == *Egress* ]] \
+      || without+=("$d")
+  done
+  if (( ${#without[@]} )); then
+    kubectl apply -f "$helm_dir/namespace.yaml" -l 'paylink.gh/egress-deny!=true' > /dev/null
+    log "Not yet denying egress: no egress rules yet for ${without[*]}. Deploy the apps, then: $0 hardening"
+  else
+    kubectl apply -f "$helm_dir/namespace.yaml" > /dev/null
+  fi
+}
+
+# The API server's audit log (#130), as on k3s: the same policy, and k3s-config.yaml's audit
+# settings as a drop-in k3s reads at start. k3d has no way to add them to a cluster it made, so they
+# are copied into the server's container, which restarts once (every pod with it) when they change.
+audit_log() {
+  local node=k3d-$CLUSTER-server-0 dir=/etc/rancher/k3s settings
+  settings=$(sed -n '/^kube-apiserver-arg:/,$p' deploy/cluster/k3s-config.yaml)
+  [[ -n $settings ]] || { echo "No kube-apiserver-arg in deploy/cluster/k3s-config.yaml" >&2; exit 1; }
+  if [[ $(docker exec "$node" cat "$dir/config.yaml.d/audit.yaml" 2> /dev/null) == "$settings" &&
+        $(docker exec "$node" cat "$dir/audit-policy.yaml" 2> /dev/null) == "$(cat deploy/cluster/audit-policy.yaml)" ]]; then
+    return 0
+  fi
+  log "Audit log: the policy and settings into $node, which restarts"
+  docker exec "$node" mkdir -p "$dir/config.yaml.d"
+  docker cp deploy/cluster/audit-policy.yaml "$node:$dir/audit-policy.yaml" > /dev/null
+  printf '%s\n' "$settings" | docker exec -i "$node" sh -c "cat > $dir/config.yaml.d/audit.yaml"
+  docker restart "$node" > /dev/null
+  for _ in $(seq 1 60); do
+    kubectl get --raw /readyz > /dev/null 2>&1 && break
+    sleep 5
+  done
+  kubectl wait --for=condition=Ready node --all --timeout=5m > /dev/null
+  docker exec "$node" test -s /var/lib/rancher/k3s/server/logs/audit.log \
+    || { echo "The API server is up but writes no audit log: docker logs $node" >&2; exit 1; }
 }
 
 # The public edge (#127): cert-manager, Pebble as the local ACME CA, the issuer and the redirect.
@@ -142,6 +187,16 @@ secrets() {
      printf '%s' "$(openssl rand -hex 32)" > "$tmp/redis/auth-service"
      deploy/redis/render-acl.sh "$tmp/redis")
     apply paylink-redis --from-file="$tmp/redis"
+  fi
+  # Each service's own database login (#130): random, made once; the roles sidecar beside Postgres
+  # creates the roles from it.
+  if ! kubectl -n paylink get secret paylink-db-users > /dev/null 2>&1; then
+    (umask 077; : > "$tmp/db-users"
+     for role in auth_service account_service transfer_service onboarding_service notification_service \
+                 momo_simulator ghipss_simulator; do
+       printf '%s=%s\n' "$role" "$(openssl rand -hex 32)" >> "$tmp/db-users"
+     done)
+    apply paylink-db-users --from-env-file="$tmp/db-users"
   fi
   # The backups' bucket (the in-cluster store) and their encryption keys (#126): random, and made
   # once. A new passphrase would leave the existing backups unreadable.
@@ -228,5 +283,6 @@ case ${1:-all} in
   apps) images; install_apps; wait_apps ;;
   data) secrets; data ;;
   edge) cluster; edge; local_ca ;;
-  *) echo "usage: $0 [all|apps|data|edge]" >&2; exit 2 ;;
+  hardening) cluster; secrets ;;
+  *) echo "usage: $0 [all|apps|data|edge|hardening]" >&2; exit 2 ;;
 esac

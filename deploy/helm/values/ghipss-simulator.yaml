@@ -8,10 +8,11 @@ probes:
 env:
   DB_HOST: postgres
   DB_NAME: ghipss_db
+  DB_USER: ghipss_simulator
   PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
 secretEnv:
-  DB_USER: {secret: paylink-db, key: username}
-  DB_PASSWORD: {secret: paylink-db, key: password}
+  # Its own login, for its own database only (#130); the roles sidecar beside Postgres makes it.
+  DB_PASSWORD: {secret: paylink-db-users, key: ghipss_simulator}
 resources:
   requests:
     cpu: 50m
@@ -20,5 +21,7 @@ resources:
     memory: 384Mi
 networkPolicy:
   allowFrom: [transfer-service]
+  # Where it connects (#130): nothing else is allowed out.
+  egressTo: [postgres, auth-service]
 # Postgres pool, from the most connections in use under load: busy max 2 (#149).
 dbPool: {maxSize: 4, minIdle: 2}

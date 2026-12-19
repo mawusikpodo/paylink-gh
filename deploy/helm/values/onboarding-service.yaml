@@ -5,13 +5,14 @@ ports:
 env:
   DB_HOST: postgres
   DB_NAME: onboarding_db
+  DB_USER: onboarding_service
   PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
   PAYLINK_AUTH_URL: http://auth-service:9000
   ACCOUNT_SERVICE_URL: http://account-service:8081
   ONBOARDING_DOCUMENTS_DIR: /data/documents
 secretEnv:
-  DB_USER: {secret: paylink-db, key: username}
-  DB_PASSWORD: {secret: paylink-db, key: password}
+  # Its own login, for its own database only (#130); the roles sidecar beside Postgres makes it.
+  DB_PASSWORD: {secret: paylink-db-users, key: onboarding_service}
   ONBOARDING_SERVICE_CLIENT_SECRET: {secret: paylink-auth-clients, key: onboarding-service}
   ONBOARDING_OTP_KEY: {secret: paylink-onboarding-otp, key: key}
 # The KYC documents (Ghana Card, selfie) are files, so they need a volume (ADR 006).
@@ -21,5 +22,7 @@ persistence:
   size: 1Gi
 networkPolicy:
   allowFrom: [api-gateway]
+  # Where it connects (#130): nothing else is allowed out.
+  egressTo: [postgres, auth-service, account-service]
 # Postgres pool, from the most connections in use under load: busy max 1 (#149).
 dbPool: {maxSize: 3, minIdle: 2}

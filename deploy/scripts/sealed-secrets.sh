@@ -30,7 +30,8 @@ die() { echo "$*" >&2; exit 1; }
 
 # Every Secret the charts reference, and what uses it: those pods restart on rotation.
 declare -A USERS=(
-  [paylink-db]="postgres account-service transfer-service auth-service onboarding-service notification-service momo-simulator ghipss-simulator"
+  [paylink-db]="postgres (the backup CronJob)"
+  [paylink-db-users]="account-service transfer-service auth-service onboarding-service notification-service momo-simulator ghipss-simulator"
   [paylink-auth-clients]="auth-service transfer-service onboarding-service notification-service"
   [paylink-auth-signing-key]="auth-service"
   [paylink-auth-admin]="auth-service"
@@ -40,7 +41,7 @@ declare -A USERS=(
   [paylink-backup-crypt]="(the backup CronJob)"
   [paylink-backup-store]="(the backup CronJob)"
 )
-GENERATED=(paylink-db paylink-auth-clients paylink-auth-signing-key paylink-auth-admin paylink-momo-webhook
+GENERATED=(paylink-db paylink-db-users paylink-auth-clients paylink-auth-signing-key paylink-auth-admin paylink-momo-webhook
            paylink-onboarding-otp paylink-backup-crypt paylink-redis)
 
 work=$(mktemp -d); chmod 700 "$work"
@@ -68,6 +69,14 @@ values() {
   (umask 077
   case $s in
     paylink-db) printf 'username=paylink\npassword=%s\n' "$(hex 32)" > "$f" ;;
+    paylink-db-users)
+      # A login per service, for its own database only (#130); the roles sidecar beside Postgres
+      # creates them. Keys are the role names (paylink-data's postgres.serviceRoles).
+      local role; : > "$f"
+      for role in auth_service account_service transfer_service onboarding_service notification_service \
+                  momo_simulator ghipss_simulator; do
+        printf '%s=%s\n' "$role" "$(hex 32)" >> "$f"
+      done ;;
     paylink-auth-clients)
       printf 'transfer-service=%s\nonboarding-service=%s\nnotification-service=%s\ndemo-partner=%s\n' \
         "$(hex 32)" "$(hex 32)" "$(hex 32)" "$(hex 32)" > "$f" ;;
@@ -230,6 +239,18 @@ case $cmd in
         | kubectl -n "$NS" exec -i postgres-0 -- sh -c \
             'read -r p; printf "ALTER USER \"%s\" PASSWORD '"'"'%s'"'"';\n" "$POSTGRES_USER" "$p" | psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d postgres'
       log "Postgres has the new password"
+    fi
+    if [[ $s == paylink-db-users ]]; then
+      # The roles sidecar sets them once it sees the Secret's new files (the kubelet refreshes them
+      # within about a minute): only then may the apps restart with them.
+      since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+      for _ in $(seq 1 60); do
+        kubectl -n "$NS" logs postgres-0 -c roles --since-time="$since" | grep -q "Roles and passwords in place" && break
+        sleep 5
+      done
+      kubectl -n "$NS" logs postgres-0 -c roles --since-time="$since" | grep -q "Roles and passwords in place" \
+        || die "Postgres's roles sidecar did not apply the new passwords in 5 minutes: kubectl -n $NS logs postgres-0 -c roles"
+      log "Postgres has the new passwords"
     fi
     restart_users "$s"
     log "Rotated $s. Commit $dir/$s.yaml now: the cluster and Git must agree" ;;

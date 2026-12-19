@@ -1,0 +1,59 @@
+# A read-only identity for support (#130, docs/design/cluster-hardening.md): it can see what runs and
+# read its logs, never change anything, open a Secret, exec into a pod or port-forward.
+# deploy/scripts/support-kubeconfig.sh writes a kubeconfig for it, with a token that expires.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paylink-support
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: support
+  namespace: paylink-support
+# No long-lived token Secret: tokens are made on demand and expire.
+automountServiceAccountToken: false
+---
+# In PayLink's namespace: Kubernetes' own "view" role (pods, logs, deployments, events, ...; not
+# Secrets, not exec, not port-forward).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: support-view
+  namespace: paylink
+subjects:
+  - kind: ServiceAccount
+    name: support
+    namespace: paylink-support
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+---
+# Across the cluster: the nodes and namespaces, and the nodes' and pods' resource use (kubectl top).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: paylink-support
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: paylink-support
+subjects:
+  - kind: ServiceAccount
+    name: support
+    namespace: paylink-support
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: paylink-support
