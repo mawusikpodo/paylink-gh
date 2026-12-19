@@ -34,7 +34,7 @@ connection_budget() {
   printf '  %-22s %5s %5s %6s\n' app pool pods "needs"
   for app in "${apps[@]}"; do
     file=$dir/$app.yaml
-    grep -q 'name: paylink-db$' "$file" || continue     # no database
+    grep -q 'name: paylink-db-users$' "$file" || continue     # no database
     pool=$(sed -nE 's/^ *SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "([0-9]+)"/\1/p' "$file")
     [[ -n $pool ]] || { echo "$app has a database but no dbPool: Hikari would take 10. Set dbPool in values/$app.yaml" >&2; exit 1; }
     pods=$(sed -nE 's/^ *maxReplicas: ([0-9]+)/\1/p' "$file")
@@ -50,6 +50,7 @@ for env in k3d k3s; do
   dir=$out/$env
   mkdir -p "$dir"
   cp "$helm_dir/namespace.yaml" "$dir/namespace.yaml"
+  cp deploy/cluster/support-rbac.yaml "$dir/support-rbac.yaml"
   helm template data "$helm_dir/paylink-data" -n paylink -f "$helm_dir/environments/$env/data.yaml" > "$dir/paylink-data.yaml"
   helm template edge "$helm_dir/paylink-edge" -f "$helm_dir/environments/$env/edge.yaml" > "$dir/paylink-edge.yaml"
   for app in "${apps[@]}"; do

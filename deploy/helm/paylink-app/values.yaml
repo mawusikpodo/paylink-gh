@@ -109,3 +109,6 @@ networkPolicy:
   # Where outside traffic arrives from when it is not through Traefik: the node, for a NodePort or
   # the kubelet's probes. Set per environment.
   allowCidrs: []
+  # Where this app may connect (#130), by name: another app (on its http port) or a data store
+  # (postgres, redis, kafka). Nothing else, the internet included; DNS is allowed to every pod.
+  egressTo: []

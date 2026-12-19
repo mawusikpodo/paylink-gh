@@ -6,8 +6,24 @@ storageClass: ""
 postgres:
   image: postgres:16-alpine
   storage: 5Gi
-  # The superuser; every service logs in as it (one database each, as in compose).
+  # The superuser: the backups, a restore and an operator's psql. Not the services (#130).
   credentialsSecret: paylink-db   # keys: username, password
+  # Each service's own login, with CONNECT on its own database only (#130,
+  # docs/design/cluster-hardening.md). The roles sidecar makes them; the Secret holds one password
+  # per role, keyed by the role's name. Empty: no sidecar, and the services need the superuser.
+  serviceRoles:
+    secret: paylink-db-users
+    roles:
+      auth_service: auth_db
+      account_service: account_db
+      transfer_service: transfer_db
+      onboarding_service: onboarding_db
+      notification_service: notification_db
+      momo_simulator: momo_db
+      ghipss_simulator: ghipss_db
+    resources:
+      requests: {cpu: 5m, memory: 16Mi}
+      limits: {memory: 64Mi}
   # Every app's pool shares these (#149). helm-check.sh checks the pools fit, with room left for
   # the backup job, a restore drill and an operator's psql. Each connection is a process with its
   # own memory, within the limit below: about 3 MB idle (measured), plus work_mem (4 MB) per sort
@@ -57,3 +73,5 @@ networkPolicy:
   enabled: true
   # The node (the kubelet's probes); set per environment.
   allowCidrs: []
+  # The pod and service ranges (k3s's defaults): an outside bucket must not mean the whole cluster.
+  clusterCidrs: [10.42.0.0/16, 10.43.0.0/16]

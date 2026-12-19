@@ -1,0 +1,55 @@
+# Kubernetes API audit policy (#130, docs/design/cluster-hardening.md): who changed what, and who
+# looked inside a pod. k3s's API server reads it from /etc/rancher/k3s/audit-policy.yaml
+# (k3s-config.yaml; on k3d, k3d-up.sh puts it there). The first matching rule wins.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# The request as it arrived is enough: no separate RequestReceived event.
+omitStages: [RequestReceived]
+rules:
+  # Noise: health checks, and the system's own reads and leader elections.
+  - level: None
+    nonResourceURLs: [/healthz*, /livez*, /readyz*, /version, /metrics, /openapi*]
+  # (A person's admin kubeconfig is in system:masters: its reads stay logged.)
+  - level: None
+    verbs: [get, list, watch]
+    userGroups: [system:nodes, system:serviceaccounts:kube-system, system:serviceaccounts:argocd,
+                 system:serviceaccounts:cert-manager]
+  - level: None
+    verbs: [get, list, watch]
+    users: [system:kube-proxy, system:kube-scheduler, system:kube-controller-manager, system:apiserver,
+            system:k3s-controller]
+  - level: None
+    resources:
+      - group: coordination.k8s.io
+        resources: [leases]
+  - level: None
+    resources:
+      - group: ""
+        resources: [events]
+      - group: events.k8s.io
+        resources: [events]
+
+  # Secrets and anything carrying a token: who and when, never the values.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets, configmaps, serviceaccounts/token]
+      - group: authentication.k8s.io
+        resources: [tokenreviews, tokenrequests]
+      - group: bitnami.com
+        resources: [sealedsecrets]
+
+  # Getting inside a pod: exec, attach, port-forward. The request in full (the command run).
+  - level: Request
+    resources:
+      - group: ""
+        resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, services/proxy]
+
+  # Who may do what: every change to RBAC, in full.
+  - level: RequestResponse
+    verbs: [create, update, patch, delete, deletecollection]
+    resources:
+      - group: rbac.authorization.k8s.io
+
+  # Every other change, and reads by people (not by the system's own components): who and when.
+  - level: Metadata

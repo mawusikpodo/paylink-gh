@@ -1,5 +1,6 @@
-# PayLink's namespace (ADR 006, point 14): the restricted Pod Security Standard, enforced, and no
-# connection to any pod unless a NetworkPolicy allows it. Each chart allows its own callers.
+# PayLink's namespace (ADR 006, point 14; #130): the restricted Pod Security Standard, enforced, and
+# no connection to or from any pod unless a NetworkPolicy allows it. Each chart allows its own
+# callers, and its own destinations (docs/design/cluster-hardening.md).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -17,3 +18,34 @@ metadata:
 spec:
   podSelector: {}
   policyTypes: [Ingress]
+---
+# #130: and nothing out, but for what each chart allows.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: paylink
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+# Every pod may ask CoreDNS for names (it answers on 53 inside its pod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: paylink
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}

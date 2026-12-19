@@ -23,6 +23,7 @@ log() { echo "[bootstrap] $*"; }
 . /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || { echo "Written for Ubuntu 24.04, found $PRETTY_NAME" >&2; exit 2; }
 [[ -f $here/k3s-config.yaml ]] || { echo "k3s-config.yaml must sit beside this script" >&2; exit 2; }
+[[ -f $here/audit-policy.yaml ]] || { echo "audit-policy.yaml must sit beside this script" >&2; exit 2; }
 
 # --- Lock-out guard ------------------------------------------------------------------------------
 # sudo drops SSH_CLIENT, and Ubuntu 24.04 no longer records logins where `who` looks. The shell
@@ -123,6 +124,8 @@ sysctl -q --system
 # --- k3s -----------------------------------------------------------------------------------------
 mkdir -p /etc/rancher/k3s
 install -m 600 "$here/k3s-config.yaml" /etc/rancher/k3s/config.yaml
+# The API server's audit policy (#130); its log is root's only, under /var/lib/rancher/k3s/server/logs.
+install -m 600 "$here/audit-policy.yaml" /etc/rancher/k3s/audit-policy.yaml
 installed=$(k3s --version 2>/dev/null | awk 'NR==1{print $3}' || true)
 if [[ $installed != "$K3S_VERSION" ]]; then
   log "Installing k3s $K3S_VERSION (was: ${installed:-none})"

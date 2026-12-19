@@ -5,12 +5,15 @@ ports:
 env:
   DB_HOST: postgres
   DB_NAME: account_db
+  DB_USER: account_service
   PAYLINK_AUTH_JWKS_URI: http://auth-service:9000/oauth2/jwks
 secretEnv:
-  DB_USER: {secret: paylink-db, key: username}
-  DB_PASSWORD: {secret: paylink-db, key: password}
+  # Its own login, for its own database only (#130); the roles sidecar beside Postgres makes it.
+  DB_PASSWORD: {secret: paylink-db-users, key: account_service}
 networkPolicy:
   allowFrom: [api-gateway, transfer-service, onboarding-service, notification-service]
+  # Where it connects (#130): nothing else is allowed out.
+  egressTo: [postgres, auth-service]
 # Postgres pool, from the most connections in use under load (#149): busy max 5 and 7 in steady runs,
 # 8 of 8 while every app restarted at once. Kept at the default, like transfer-service: the hot path.
 dbPool: {maxSize: 10, minIdle: 2}
