@@ -64,8 +64,10 @@ spec:
           image: {{ $v.image }}
           restartPolicy: Always
           command: [node, /suite/cluster.js, otp, "8899"]
+          # From inside: it listens on localhost only, and Pod Security forbids a probe's host.
           startupProbe:
-            tcpSocket: {port: 8899, host: 127.0.0.1}
+            exec:
+              command: [node, -e, "require('net').connect(8899, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
             periodSeconds: 1
             failureThreshold: 30
           resources:
