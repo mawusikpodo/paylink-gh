@@ -23,7 +23,8 @@ Setting it up on the node is `docs/deploy.md` section 4. This page is for afterw
 
 | Secret | Keys | Used by | Rotate |
 | --- | --- | --- | --- |
-| `paylink-db` | username, password | Postgres, every app with a database | `rotate`; also changes the password in Postgres |
+| `paylink-db` | username, password | Postgres's superuser: the backups, a restore, an operator's psql, the roles sidecar. Not the apps since #130 | `rotate`; also changes the password in Postgres |
+| `paylink-db-users` | one per service role: auth_service, account_service, transfer_service, onboarding_service, notification_service, momo_simulator, ghipss_simulator | each app with a database (its own key), and Postgres's roles sidecar (#130) | `rotate`. The sidecar sets the new passwords within about a minute; `rotate` waits for it, then restarts the seven apps |
 | `paylink-auth-clients` | transfer-service, onboarding-service, notification-service, demo-partner | auth-service and those clients | `rotate` |
 | `paylink-auth-signing-key` | auth-signing-key.pem | auth-service | `rotate`. Logs everyone out (below) |
 | `paylink-momo-webhook` | secret | transfer-service, momo-simulator | `rotate` |
@@ -49,7 +50,8 @@ uses the secret, all together.
 
 | Secret | Time on k3d | What people notice |
 | --- | --- | --- |
-| `paylink-db` | 75 s, restarting one at a time (#128). Since #149 they restart together; all eight restarting at once took 41 s | Nothing. Postgres gets the new password first (open connections carry on), then the seven services restart |
+| `paylink-db` | 75 s, restarting one at a time (#128). Since #149 they restart together; all eight restarting at once took 41 s | Nothing. Postgres gets the new password first (open connections carry on). Since #130 no app uses it, so none restarts |
+| `paylink-db-users` | not timed yet (#130 was tested on k3d's unsealed secrets) | Nothing expected: open connections carry on; between the sidecar's change and an app's restart, a new connection from that app is refused, and Hikari retries |
 | `paylink-auth-clients` | 42 s | Service-to-service calls needing a new token fail for a few seconds, between auth-service's restart and the client's |
 | `paylink-auth-signing-key` | 11 s | Tokens signed with the old key are refused: everyone logs in again, and a partner's token is refused until it asks for a new one |
 | `paylink-momo-webhook` | 21 s | A MoMo callback in flight may fail its signature check; the simulator retries it with backoff |

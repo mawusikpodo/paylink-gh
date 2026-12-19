@@ -22,16 +22,18 @@ image=$(kubectl -n $NS get sts postgres -o jsonpath='{.spec.template.spec.contai
 probes=()
 trap 'for p in "${probes[@]}"; do kubectl -n $NS delete pod "$p" --wait=false > /dev/null 2>&1 || true; done' EXIT
 
-# A pod carrying only an app's name label: the app's NetworkPolicies select it, its Service and its
-# ReplicaSet do not. Restricted, like the apps.
+# A pod carrying an app's labels, so the app's NetworkPolicies select it. It never becomes Ready (its
+# readiness check always fails), so the app's Service never sends it a request; its ReplicaSet does
+# not adopt it (no pod-template-hash). Restricted, like the apps.
 probe() {
   local name=$1 label=$2 labels='{}'
-  [[ -n $label ]] && labels="{\"app.kubernetes.io/name\": \"$label\"}"
+  [[ -n $label ]] && labels="{\"app.kubernetes.io/name\": \"$label\", \"app.kubernetes.io/part-of\": \"paylink\"}"
   kubectl -n $NS run "$name" --image="$image" --restart=Never --overrides="$(cat <<JSON
 {"metadata": {"labels": $labels},
  "spec": {"automountServiceAccountToken": false, "enableServiceLinks": false,
   "securityContext": {"runAsNonRoot": true, "runAsUser": 70, "runAsGroup": 70, "seccompProfile": {"type": "RuntimeDefault"}},
   "containers": [{"name": "probe", "image": "$image", "command": ["sleep", "300"],
+    "readinessProbe": {"exec": {"command": ["false"]}, "periodSeconds": 60},
     "resources": {"requests": {"cpu": "5m", "memory": "8Mi"}, "limits": {"memory": "32Mi"}},
     "securityContext": {"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": {"drop": ["ALL"]}}}]}}
 JSON
@@ -47,7 +49,8 @@ stamp=$(date +%s)
 probe "probe-notification-$stamp" notification-service
 probe "probe-gateway-$stamp" api-gateway
 probe "probe-nobody-$stamp" ""
-for p in "${probes[@]}"; do kubectl -n $NS wait --for=condition=Ready "pod/$p" --timeout=2m > /dev/null; done
+for p in "${probes[@]}"; do kubectl -n $NS wait --for=jsonpath='{.status.phase}'=Running "pod/$p" --timeout=2m > /dev/null; done
+sleep 5   # the policy controller adds a new pod to its address sets
 p=probe-notification-$stamp
 echo " as notification-service:"
 for t in postgres:5432:allowed kafka:9092:allowed auth-service:9000:allowed account-service:8081:allowed \
@@ -66,7 +69,7 @@ done
 p=probe-nobody-$stamp
 echo " as no app at all:"
 expect "a name lookup (DNS)" resolved \
-  "$(kubectl -n $NS exec "$p" -- nslookup postgres > /dev/null 2>&1 && echo resolved || echo failed)"
+  "$(kubectl -n $NS exec "$p" -- nslookup -type=a postgres.$NS.svc.cluster.local > /dev/null 2>&1 && echo resolved || echo failed)"
 for t in postgres:5432 auth-service:9000 api-gateway:8080; do
   IFS=: read -r host port <<< "$t"
   expect "$host:$port" denied "$(reach "$p" "$host" "$port")"
@@ -132,7 +135,8 @@ if docker inspect "$node" > /dev/null 2>&1; then
   kubectl -n $NS delete configmap "$name" > /dev/null
   sleep 2
   got=$(docker exec "$node" sh -c "grep -h '\"name\":\"$name\"' /var/lib/rancher/k3s/server/logs/audit*.log" \
-        | jq -r 'select(.stage == "ResponseComplete") | .verb + " by " + .user.username' | sort -u | paste -sd, -)
+        | jq -r 'select(.stage == "ResponseComplete" and (.verb == "create" or .verb == "delete"))
+                 | .verb + " by " + .user.username' | sort -u | paste -sd, -)
   expect "a ConfigMap made and deleted, in the log" "create by system:admin,delete by system:admin" "$got"
   ok "retention: $(docker exec "$node" sh -c 'cat /etc/rancher/k3s/config.yaml.d/audit.yaml' | grep -oE 'max(age|backup|size)=[0-9]+' | paste -sd' ' -)"
 else

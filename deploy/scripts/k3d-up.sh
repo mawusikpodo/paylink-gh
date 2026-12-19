@@ -70,8 +70,24 @@ cluster() {
   mkdir -p "$(dirname "$KUBECONFIG")"
   (umask 077 && k3d kubeconfig get "$CLUSTER" > "$KUBECONFIG")
   audit_log
-  kubectl apply -f "$helm_dir/namespace.yaml" > /dev/null
+  namespace
   kubectl apply -f deploy/cluster/support-rbac.yaml > /dev/null
+}
+
+# The namespace and its default policies. Denying egress cuts off an app whose own policy lists no
+# destinations yet (a cluster from before #130): until every app's has them, that one waits.
+namespace() {
+  local d without=()
+  for d in $(kubectl -n paylink get deploy -o name 2> /dev/null | cut -d/ -f2); do
+    [[ $(kubectl -n paylink get networkpolicy "$d" -o jsonpath='{.spec.policyTypes}' 2> /dev/null) == *Egress* ]] \
+      || without+=("$d")
+  done
+  if (( ${#without[@]} )); then
+    kubectl apply -f "$helm_dir/namespace.yaml" -l 'paylink.gh/egress-deny!=true' > /dev/null
+    log "Not yet denying egress: no egress rules yet for ${without[*]}. Deploy the apps, then: $0 hardening"
+  else
+    kubectl apply -f "$helm_dir/namespace.yaml" > /dev/null
+  fi
 }
 
 # The API server's audit log (#130), as on k3s: the same policy, and k3s-config.yaml's audit

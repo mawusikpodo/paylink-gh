@@ -12,8 +12,12 @@ was "every database". ADR 006 (point 14) already gave the namespace two controls
 ## 1. Outgoing connections
 
 The namespace denies egress by default, like ingress. Every pod may still reach DNS (CoreDNS in
-`kube-system`, port 53). Each app lists where it connects, in `networkPolicy.egressTo`: an app name
-and a port, or a data store. Nothing else is allowed out, the internet included.
+`kube-system`, port 53). Each app lists where it connects, in `networkPolicy.egressTo`: another app
+(on its `http` port) or a data store. Nothing else is allowed out, the internet included.
+
+Each chart's own policy allows DNS too, not only the namespace's `allow-dns`. The k3d rehearsal
+showed why: once an app's policy lists any egress, everything else is denied, DNS included. So,
+until the namespace's policy was applied, the new pods couldn't resolve `postgres`.
 
 | App | May connect to |
 | --- | --- |
@@ -41,8 +45,14 @@ seven databases. Now each service has its own login role (`account_service`, and
   neither drop the append-only trigger nor change a row.
 
 A sidecar in the Postgres pod, `roles`, applies this, over Postgres's local socket and as the
-superuser. It runs again whenever the Secret changes, so a rotated password applies without a
-restart. The backup job and an operator's psql keep using the superuser.
+superuser. It checks once a minute and changes only what is missing. So:
+
+- a rotated password (the Secret's files change in place) applies without a restart;
+- a table made by a new migration moves to its service;
+- a new database's `audit_log`, made by the service's own migration, goes back to the superuser
+  within a minute.
+
+The backup job and an operator's psql keep using the superuser.
 
 Local development (compose) and the integration tests keep the single superuser. These controls are
 about the cluster.
@@ -74,12 +84,23 @@ role in `paylink`, plus read access to nodes and namespaces. `view` excludes Sec
 port-forward. `deploy/scripts/support-kubeconfig.sh` writes `~/.kube/<cluster>-support` with a
 token that lasts 8 hours: rerun it for a new one. Nothing is stored long-term.
 
+## Rolling it out to a running cluster
+
+Order matters, because each step would break the next if run first:
+
+1. Make the Secret `paylink-db-users`, before the apps ask for it.
+2. Deploy the charts: Postgres gains the sidecar; the apps get their logins and egress rules.
+3. Only then deny egress in the namespace (`k3d-up.sh hardening` waits for that on its own).
+
+The k3d rehearsal ran from a branch, `rehearsal/k3s-130`, which was `deploy/k3s` plus this work,
+with Argo CD pointed at it. The rolling updates kept the old pods serving throughout.
+
 ## How each control is shown
 
 `deploy/scripts/hardening-check.sh` runs against a live cluster and prints one line per check:
 
 - **Network:** a throwaway pod carrying an app's labels tries connections that are allowed and some
-  that are denied.
+  that are denied. Its readiness check always fails, so the app's Service never sends it requests.
 - **Database:** each role connects to its own database. A connection to another database is
   refused, and so is dropping `audit_log`'s trigger.
 - **Pod Security:** every container has a read-only root, runs as non-root and drops all

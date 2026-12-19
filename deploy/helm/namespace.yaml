@@ -25,6 +25,9 @@ kind: NetworkPolicy
 metadata:
   name: default-deny-egress
   namespace: paylink
+  labels:
+    # k3d-up.sh leaves it out while an app still runs without its own egress rules (before #130).
+    paylink.gh/egress-deny: "true"
 spec:
   podSelector: {}
   policyTypes: [Egress]
