@@ -35,6 +35,9 @@ A `kubectl` that links to minikube ignores `KUBECONFIG`; the line above puts the
 | Regression suite against the cluster | `STACK=k3d regression/run.sh` | under a minute |
 | Requests dropped during a deploy | `load/rollout.sh` | 5 min |
 | Check the charts as CI does | `deploy/scripts/helm-check.sh` | seconds |
+| After a change to #130's cluster controls (namespace, audit policy, support access, the services' database logins) | `deploy/scripts/k3d-up.sh hardening` | seconds; a minute and every pod restarted if the audit policy changed |
+| Show every #130 control working: network, databases, Pod Security, audit log, support access | `deploy/scripts/hardening-check.sh` | about 1 min |
+| A read-only kubeconfig for support, valid 8 hours | `deploy/scripts/support-kubeconfig.sh` | seconds |
 | A second cluster with secrets sealed as on k3s (#128): stop `paylink` first, same ports | `k3d cluster stop paylink; CLUSTER=sealtest SECRETS=sealed deploy/scripts/k3d-up.sh` | about 4 min |
 | The suite against it | `KUBECONFIG_K3D=~/.kube/sealtest-k3d LOCAL_CA=~/.kube/sealtest-k3d-ca.pem STACK=k3d regression/run.sh` | under a minute |
 | Everything gone, volumes included | `k3d cluster delete paylink` | seconds |
@@ -103,3 +106,27 @@ kubectl -n paylink describe pod <pod>       # why a pod is not ready: probes, OO
 | curl: `SSL certificate problem`, after a `k3d cluster start` | Pebble restarted with a new root, and forgot cert-manager's account | `k3d-up.sh edge`: a new account, new certificates, the new root in `~/.kube/paylink-k3d-ca.pem` |
 | A Certificate stays `READY False` | See its challenge: `kubectl -n paylink get challenges -o wide` | "connection refused" from cert-manager's self-check: the in-cluster DNS rewrite is missing, `k3d-up.sh edge` |
 | `could not resolve host` for `*.sslip.io` | No internet, or a DNS resolver that blocks answers with 127.0.0.1 | Add `127.0.0.1 api.127.0.0.1.sslip.io login.127.0.0.1.sslip.io` to `/etc/hosts` |
+
+## Cluster hardening on an existing cluster (#130)
+
+A cluster from before #130 needs four steps, in this order.
+
+1. `deploy/scripts/k3d-up.sh hardening`. This:
+   - makes `paylink-db-users`;
+   - turns on the audit log (the server container restarts once, and every pod with it);
+   - adds the support role.
+
+   It does not deny egress yet: the apps have no egress rules of their own.
+2. Deploy the charts: merge, and Argo CD syncs them; or `k3d-up.sh data` and `k3d-up.sh apps`.
+   - Postgres restarts, now with its roles sidecar, and the apps roll onto their own logins.
+   - Kafka's StatefulSet may need `kubectl -n paylink delete pod kafka-0`. A StatefulSet won't
+     replace a pod that never became ready, and the first revision of #130's Kafka didn't.
+3. `deploy/scripts/k3d-up.sh hardening` again: every app has egress rules now, so the namespace
+   denies the rest.
+4. The restart in step 1 also restarted Pebble, which forgets its certificates:
+   `deploy/scripts/k3d-up.sh edge`. Then `deploy/scripts/hardening-check.sh` and
+   `STACK=k3d regression/run.sh`.
+
+The audit log is in the server container:
+`docker exec k3d-paylink-server-0 tail /var/lib/rancher/k3s/server/logs/audit.log | jq .`
+

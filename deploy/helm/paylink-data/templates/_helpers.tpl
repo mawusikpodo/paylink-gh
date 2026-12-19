@@ -10,6 +10,13 @@ capabilities:
   drop: [ALL]
 {{- end -}}
 
+{{- /* data.roles: the service roles as "role=database ...", for the roles sidecar (#130). */ -}}
+{{- define "data.roles" -}}
+{{- $pairs := list -}}
+{{- range $role, $db := .roles }}{{ $pairs = append $pairs (printf "%s=%s" $role $db) }}{{ end -}}
+{{- join " " $pairs -}}
+{{- end -}}
+
 {{- /* data.networkPolicy: name, the apps allowed in, port, root context */ -}}
 {{- define "data.networkPolicy" -}}
 {{- if .root.Values.networkPolicy.enabled }}

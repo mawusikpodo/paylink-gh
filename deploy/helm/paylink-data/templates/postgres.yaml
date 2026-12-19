@@ -11,6 +11,21 @@ data:
   # the volume is new.
   01-init-databases.sql: |
     {{- .Files.Get "files/init-databases.sql" | nindent 4 }}
+{{- if $v.serviceRoles.roles }}
+---
+# The roles sidecar's script (#130): each service's login, its database's grants and owners.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-roles
+  labels:
+    {{- include "data.labels" $ctx | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/roles/*" }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -44,6 +59,7 @@ spec:
         {{- include "data.labels" $ctx | nindent 8 }}
       annotations:
         checksum/init: {{ .Files.Get "files/init-databases.sql" | sha256sum }}
+        checksum/roles: {{ (.Files.Glob "files/roles/*").AsConfig | sha256sum }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -97,12 +113,47 @@ spec:
             - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
             - {name: run, mountPath: /var/run/postgresql}
             - {name: tmp, mountPath: /tmp}
+        {{- with $v.serviceRoles }}
+        {{- if .roles }}
+        # Each service's own login (#130), kept in step with the Secret, over the shared socket.
+        - name: roles
+          image: {{ $v.image }}
+          command: [sh, /scripts/roles.sh]
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: {name: {{ $v.credentialsSecret }}, key: username}
+            - name: ROLES
+              value: {{ include "data.roles" . | quote }}
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            {{- include "data.restricted" $ | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: roles-scripts, mountPath: /scripts, readOnly: true}
+            - {name: roles-passwords, mountPath: /etc/paylink/db-users, readOnly: true}
+        {{- end }}
+        {{- end }}
       volumes:
         - name: init
           configMap:
             name: postgres-init
         - name: run
           emptyDir: {}
+        {{- if $v.serviceRoles.roles }}
+        - name: roles-scripts
+          configMap:
+            name: postgres-roles
+        - name: roles-passwords
+          secret:
+            secretName: {{ $v.serviceRoles.secret }}
+            # Read by the postgres user through fsGroup. Optional: Postgres must start even without
+            # it; the sidecar then says which passwords are missing.
+            defaultMode: 0440
+            optional: true
+        {{- end }}
         - name: tmp
           emptyDir: {}
   volumeClaimTemplates:

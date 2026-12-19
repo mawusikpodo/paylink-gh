@@ -22,3 +22,5 @@ hpa:
   enabled: true
 networkPolicy:
   allowIngressController: true
+  # Where it connects (#130): nothing else is allowed out.
+  egressTo: [auth-service, account-service, transfer-service, onboarding-service, redis]

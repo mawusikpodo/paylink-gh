@@ -27,3 +27,12 @@ kubelet-arg:
   - "system-reserved=cpu=100m,memory=512Mi"
   - "kube-reserved=cpu=100m,memory=512Mi"
   - "eviction-hard=memory.available<300Mi,nodefs.available<10%"
+
+# The API server's audit log (#130): the policy in deploy/cluster/audit-policy.yaml, which
+# bootstrap-node.sh installs beside this file. Kept 30 days, at most 10 files of 100 MB (1 GB).
+kube-apiserver-arg:
+  - "audit-policy-file=/etc/rancher/k3s/audit-policy.yaml"
+  - "audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log"
+  - "audit-log-maxage=30"
+  - "audit-log-maxbackup=10"
+  - "audit-log-maxsize=100"

@@ -75,7 +75,7 @@ It does the following:
 | SSH | Keys only, no root login, no password or keyboard-interactive, 3 tries; only local port forwarding (for kubectl) |
 | Firewall | Replaces the image's iptables rules with `ufw`: 22 from `ADMIN_CIDR`, 80 and 443 from anywhere, k3s's pod and service ranges; pods cannot reach the instance metadata service |
 | Kernel | The settings the kubelet requires with `protect-kernel-defaults` |
-| k3s | Pinned version (`K3S_VERSION`) with [`k3s-config.yaml`](../deploy/cluster/k3s-config.yaml): secrets encrypted at rest, memory reserved for the OS and k3s, root-only kubeconfig. Waits for the node, CoreDNS, metrics-server and Traefik |
+| k3s | Pinned version (`K3S_VERSION`) with [`k3s-config.yaml`](../deploy/cluster/k3s-config.yaml): secrets encrypted at rest, memory reserved for the OS and k3s, root-only kubeconfig, and the API server's audit log ([`audit-policy.yaml`](../deploy/cluster/audit-policy.yaml), 30 days, 1 GB at most, #130). Waits for the node, CoreDNS, metrics-server and Traefik |
 
 ### 1.4 kubectl from the laptop
 
@@ -298,6 +298,7 @@ volume is first created): sections 1, then 4, then 2.2, then the charts (#125) a
 ```bash
 export KUBECONFIG=~/.kube/paylink-k3s       # with the tunnel open (section 1.4)
 kubectl apply -f deploy/helm/namespace.yaml
+kubectl apply -f deploy/cluster/support-rbac.yaml       # read-only support access (#130)
 deploy/scripts/sealed-secrets.sh install
 deploy/scripts/sealed-secrets.sh backup-key ~/sealing-key.yaml
 ```

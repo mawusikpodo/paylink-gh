@@ -41,6 +41,19 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # The image writes its configuration into /opt/kafka/config at start (#130): a writable
+        # copy of the image's own, so the root filesystem can stay read-only.
+        - name: config
+          image: {{ $v.image }}
+          command: [sh, -c, cp -R /opt/kafka/config/. /config/]
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- include "data.restricted" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: config, mountPath: /config}
       containers:
         - name: kafka
           image: {{ $v.image }}
@@ -79,11 +92,20 @@ spec:
             {{- toYaml $v.resources | nindent 12 }}
           securityContext:
             {{- include "data.restricted" . | nindent 12 }}
-            # The image writes its configuration into /opt/kafka/config at start, so its root
-            # filesystem stays writable. The only data store without a read-only root.
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
           volumeMounts:
             - {name: data, mountPath: /var/lib/kafka/data}
+            - {name: config, mountPath: /opt/kafka/config}
+            # Its own log files (server.log, controller.log, GC), rolled hourly.
+            - {name: logs, mountPath: /opt/kafka/logs}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          emptyDir: {sizeLimit: 16Mi}
+        - name: logs
+          emptyDir: {sizeLimit: 1Gi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
   volumeClaimTemplates:
     - metadata:
         name: data

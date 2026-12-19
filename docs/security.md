@@ -106,10 +106,37 @@ Who did what, recorded in the service's own database (`docs/design/audit-log.md`
   record.
 - A trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` for every user, including the
   superuser the services connect as. Tested in `AuditTableIT`.
-- Gap: that superuser could still drop the trigger. A database user per service with only `INSERT`
-  and `SELECT` on `audit_log` closes it (#130).
+- On the cluster, since #130, each service logs in as its own role, with only `INSERT` and `SELECT`
+  on `audit_log`. The table and its trigger stay the superuser's, so a service can't drop the
+  trigger either (`hardening-check.sh` tries). Local development still uses the one superuser.
 - Read it with psql, for example on k3d:
   ```bash
   kubectl -n paylink exec postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d onboarding_db -c "
     SELECT occurred_at, actor, action, target, outcome, detail FROM audit_log ORDER BY id DESC LIMIT 20"'
   ```
+
+## Cluster (#130)
+
+What one compromised pod can reach, and how each control was checked. Design:
+`docs/design/cluster-hardening.md`. `deploy/scripts/hardening-check.sh` repeats every check against
+a live cluster: 51 checks, all passing on k3d on 2026-12-19.
+
+| Control | What it does | How it was checked |
+| --- | --- | --- |
+| NetworkPolicies, incoming | The namespace denies by default; each app lists its callers (only Traefik reaches the gateway and the login) | Probe pods with an app's labels: refused where not listed |
+| NetworkPolicies, outgoing | The namespace denies by default; each app lists where it connects; DNS allowed. Nothing reaches the internet or the Kubernetes API | As notification-service: Postgres, Kafka, auth-service, account-service allowed; Redis, transfer-service, momo-simulator, the API server and 1.1.1.1 refused. As api-gateway: Postgres and Kafka refused |
+| A database login per service | Seven roles, each with `CONNECT` on its own database only; it owns its tables, not `audit_log` | Each role into its own database: works. Into the next one: "no CONNECT privilege". `UPDATE audit_log` and `DROP TRIGGER`: refused |
+| Pod Security Standard `restricted` | Enforced on the namespace: non-root, no privilege escalation, all capabilities dropped, seccomp | A privileged pod: refused at admission |
+| Read-only root filesystems | Every container, Kafka included since #130 (its configuration copied into an `emptyDir`) | All 14 containers checked: read-only root, non-root, `ALL` dropped |
+| Kubernetes audit log | The API server logs changes (who, what, when), exec and port-forward in full, Secrets as metadata only. Kept 30 days, 10 files of 100 MB at most. The system's own reads and status reports are not logged, so a quiet cluster writes nothing | A ConfigMap made and deleted: both in the log, with the admin's name |
+| Read-only support access | ServiceAccount `support`: Kubernetes' `view` in `paylink`, plus nodes and namespaces. Tokens last at most 24 hours (`support-kubeconfig.sh`) | Lists pods and reads logs. Reading Secrets, deleting a pod, scaling and exec: Forbidden |
+
+Not covered:
+- **Traffic is not encrypted inside the cluster.** Pod-to-pod traffic is plain HTTP and Postgres
+  without TLS; a service mesh, or TLS per connection, would add it.
+- **The policies are as good as k3s's policy controller.** It is kube-router, built into k3s.
+- **The audit log stays on the node.** Nothing ships it elsewhere yet, so someone who controls the
+  node can edit it.
+- **Local development is not hardened.** Compose and the tests use one Postgres superuser and no
+  policies.
+

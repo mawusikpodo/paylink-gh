@@ -94,4 +94,55 @@ spec:
               emptyDir: {sizeLimit: 2Gi}
             - name: tmp
               emptyDir: {}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Where a backup (and a restore, the same labels) may connect (#130): Postgres, and the bucket. On
+# k3d the bucket is backup-store; elsewhere it is outside the cluster, over HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-backup
+  labels:
+    {{- include "data.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-backup
+  policyTypes: [Ingress, Egress]
+  egress:
+    # DNS, here as well as in the namespace's allow-dns: the first egress rule would otherwise
+    # cut off its name lookups until that is applied.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - port: 5432
+    {{- if $b.localStore.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: backup-store
+      ports:
+        - port: 8080
+    {{- else }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            # Not the cluster's own pods and services.
+            except: {{ toJson .Values.networkPolicy.clusterCidrs }}
+      ports:
+        - port: 443
+    {{- end }}
+{{- end }}
 {{- end }}

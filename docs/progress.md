@@ -409,6 +409,19 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-19: #130, cluster hardening (`docs/security.md`, "Cluster").
+  - Egress denied by default. Each app lists where it connects, and nothing reaches the internet
+    or the Kubernetes API.
+  - A Postgres login per service, with `CONNECT` on its own database only. A sidecar beside
+    Postgres keeps the roles, owners and passwords in step. `audit_log` stays the superuser's,
+    which closes #131's gap.
+  - Kafka has a read-only root filesystem, like every other container.
+  - The k3s API server writes an audit log (30 days, 1 GB at most), and there is a read-only
+    `support` kubeconfig with expiring tokens.
+  - `deploy/scripts/hardening-check.sh`: 51 checks, all passing on k3d. The regression suite passes
+    under the new controls (82 requests, 73 assertions).
+  - Rehearsed on k3d through Argo CD from `rehearsal/k3s-130`. It found two bugs before merge: DNS
+    cut off by an app's first egress rule, and Kafka's config copy.
 - 2026-12-17: #131, an audit log of privileged actions.
   - `audit_log` in onboarding-service (KYC approve and reject), account-service (opening an
     account) and both simulators (the fault switch). Actor, action, target, time, outcome and
