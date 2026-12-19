@@ -1,0 +1,9 @@
+# Local k3d: the regression Job (#132), on top of paylink-regression's values.
+environment: k3d
+domain: 127.0.0.1.sslip.io     # as common.yaml
+# The cluster's certificates are Pebble's.
+caUrl: https://pebble.cert-manager.svc:15000/roots/0
+apiServer:
+  # k3d's server container, on its Docker network: the range differs per machine (k3d-up.sh reads
+  # it for the NodePort), and Argo CD's k3d values use the same.
+  cidrs: [172.24.0.0/16]

@@ -57,6 +57,30 @@ spec:
       releaseName: data
       valueFiles: [../environments/{{ $env }}/data.yaml]
 {{- end }}
+{{- if .Values.regression }}
+---
+# The regression suite as a Job after each deploy (#132): its tags and sourceCommit come from the
+# same images.yaml as the apps', so every deploy syncs it, and its PostSync hook runs the suite.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paylink-regression
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  {{- include "paylink-apps.destination" $root }}
+  syncPolicy:
+    {{- toYaml $root.Values.syncPolicy | nindent 4 }}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.deployBranch }}
+    path: deploy/helm/paylink-regression
+    helm:
+      releaseName: regression
+      valueFiles:
+        - ../environments/{{ $env }}/regression.yaml
+        - ../environments/{{ $imagesEnv }}/images.yaml
+{{- end }}
 {{- if .Values.edge }}
 ---
 apiVersion: argoproj.io/v1alpha1

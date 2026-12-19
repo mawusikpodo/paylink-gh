@@ -12,10 +12,13 @@ imagesEnvironment: ""
 apps: [api-gateway, auth-service, account-service, transfer-service, onboarding-service,
        notification-service, momo-simulator, ghipss-simulator]
 
-# Also managed from Git: the data stores, the edge (issuers, redirect) and the sealed secrets
+# Also managed from Git: the data stores, the edge (issuers, redirect), the regression Job and the
+# sealed secrets
 # (deploy/sealed/<environment>).
 data: true
 edge: true
+# The regression suite after each deploy (#132, deploy/helm/paylink-regression).
+regression: true
 sealedSecrets: true
 
 # Extra Helm values for every app, after all the files (a local rehearsal pulls the published

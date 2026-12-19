@@ -1,0 +1,2315 @@
+{
+  "info": {
+    "_postman_id": "8d6f3b2a-86a0-4c1e-9b8d-0e5a7c4f8601",
+    "name": "PayLink GH regression (#86)",
+    "description": "The main journeys through the gateway, end to end, against a local stack started by regression/run.sh. See docs/runbooks/regression.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "redirectUri",
+      "value": "http://localhost:5173/callback"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Sign-up and one-time code",
+      "description": "A new customer signs up with no token, proves the phone number with the code sent to it, and logs in.",
+      "item": [
+        {
+          "name": "Sign up",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Esi Regression\",\n  \"phoneNumber\": \"{{phone}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh Ghana number and Ghana Card for every run.",
+                  "const digits = n => Array.from({length: n}, () => Math.floor(Math.random() * 10)).join(\"\");",
+                  "pm.collectionVariables.set(\"phone\", \"+2332\" + digits(8));",
+                  "pm.collectionVariables.set(\"ghanaCard\", \"GHA-\" + digits(9) + \"-\" + digits(1));",
+                  "pm.collectionVariables.set(\"password\", \"regression-\" + digits(12));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202 with a sign-up id\", () => {",
+                  "    pm.response.to.have.status(202);",
+                  "    pm.expect(pm.response.json().signupId).to.be.a(\"string\");",
+                  "    pm.collectionVariables.set(\"signupId\", pm.response.json().signupId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A wrong code is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups/{{signupId}}/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{wrongOtp}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The real code, from onboarding-service's console delivery (regression/otp-reader.py).",
+                  "pm.sendRequest(pm.environment.get(\"otpReader\") + \"/signups/\" + pm.collectionVariables.get(\"signupId\"),",
+                  "    (err, res) => {",
+                  "        if (err || res.code !== 200) { throw new Error(\"No code logged for this sign-up: \" + (err || res.code)); }",
+                  "        const code = res.json().code;",
+                  "        pm.collectionVariables.set(\"otp\", code);",
+                  "        pm.collectionVariables.set(\"wrongOtp\", String((Number(code) + 1) % 1000000).padStart(6, \"0\"));",
+                  "    });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 OTP_INVALID\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"OTP_INVALID\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify with the code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups/{{signupId}}/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{otp}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201: the login exists\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().userId).to.be.a(\"string\");",
+                  "    pm.collectionVariables.set(\"userId\", pm.response.json().userId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The code works only once",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups/{{signupId}}/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{otp}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 SIGNUP_ALREADY_COMPLETED\", () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"SIGNUP_ALREADY_COMPLETED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as the new customer: authorize",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth}}/oauth2/authorize?response_type=code&client_id=paylink-web&redirect_uri={{redirectUri}}&scope=openid%20profile&state={{state}}&code_challenge={{codeChallenge}}&code_challenge_method=S256"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const crypto = require(\"crypto-js\");",
+                  "// A fresh browser: no session left from the previous login.",
+                  "const jar = pm.cookies.jar();",
+                  "jar.clear(pm.environment.get(\"auth\"), () => {});",
+                  "const verifier = (crypto.lib.WordArray.random(32).toString() + crypto.lib.WordArray.random(32).toString());",
+                  "const challenge = crypto.SHA256(verifier).toString(crypto.enc.Base64)",
+                  "    .replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
+                  "pm.collectionVariables.set(\"codeVerifier\", verifier);",
+                  "pm.collectionVariables.set(\"codeChallenge\", challenge);",
+                  "pm.collectionVariables.set(\"state\", crypto.lib.WordArray.random(8).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"sent to the login page\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as the new customer: login page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth}}/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"the login form has a CSRF token\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const csrf = pm.response.text().match(/name=\"_csrf\"[^>]*value=\"([^\"]+)\"/);",
+                  "    pm.expect(csrf, \"CSRF token\").to.not.be.null;",
+                  "    pm.collectionVariables.set(\"csrf\", csrf[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as the new customer: submit the form",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{phone}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                },
+                {
+                  "key": "_csrf",
+                  "value": "{{csrf}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"logged in: back to the authorization request\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.include(\"/oauth2/authorize\");",
+                  "    pm.expect(location).to.not.include(\"error\");",
+                  "    pm.collectionVariables.set(\"continueUrl\", location);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as the new customer: get the code",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{continueUrl}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"redirected to the web app with a code and our state\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.include(pm.collectionVariables.get(\"redirectUri\"));",
+                  "    const param = name => (location.match(new RegExp(\"[?&]\" + name + \"=([^&#]*)\")) || [])[1];",
+                  "    pm.expect(param(\"error\"), \"an error from auth-service\").to.be.undefined;",
+                  "    pm.expect(decodeURIComponent(param(\"state\"))).to.eql(pm.collectionVariables.get(\"state\"));",
+                  "    pm.expect(param(\"code\")).to.be.a(\"string\");",
+                  "    pm.collectionVariables.set(\"authCode\", decodeURIComponent(param(\"code\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as the new customer: exchange the code",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/oauth2/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code"
+                },
+                {
+                  "key": "code",
+                  "value": "{{authCode}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirectUri}}"
+                },
+                {
+                  "key": "client_id",
+                  "value": "paylink-web"
+                },
+                {
+                  "key": "code_verifier",
+                  "value": "{{codeVerifier}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"an access token\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().token_type).to.eql(\"Bearer\");",
+                  "    pm.collectionVariables.set(\"customerToken\", pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No wallet before approval",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"signed up, no wallet yet\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().walletId).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. KYC and approval",
+      "description": "The customer sends a Ghana Card and a selfie; an ADMIN approves, which opens the wallet. A customer cannot approve.",
+      "item": [
+        {
+          "name": "Submit KYC",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/kyc",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "ghanaCardNumber",
+                  "value": "{{ghanaCard}}",
+                  "type": "text"
+                },
+                {
+                  "key": "dateOfBirth",
+                  "value": "1990-03-06",
+                  "type": "text"
+                },
+                {
+                  "key": "selfie",
+                  "type": "file",
+                  "src": "selfie.jpg"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200: waiting for review\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A customer cannot approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups/{{signupId}}/approve"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 FORBIDDEN\", () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as an ADMIN: authorize",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth}}/oauth2/authorize?response_type=code&client_id=paylink-web&redirect_uri={{redirectUri}}&scope=openid%20profile&state={{state}}&code_challenge={{codeChallenge}}&code_challenge_method=S256"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const crypto = require(\"crypto-js\");",
+                  "// A fresh browser: no session left from the previous login.",
+                  "const jar = pm.cookies.jar();",
+                  "jar.clear(pm.environment.get(\"auth\"), () => {});",
+                  "const verifier = (crypto.lib.WordArray.random(32).toString() + crypto.lib.WordArray.random(32).toString());",
+                  "const challenge = crypto.SHA256(verifier).toString(crypto.enc.Base64)",
+                  "    .replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
+                  "pm.collectionVariables.set(\"codeVerifier\", verifier);",
+                  "pm.collectionVariables.set(\"codeChallenge\", challenge);",
+                  "pm.collectionVariables.set(\"state\", crypto.lib.WordArray.random(8).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"sent to the login page\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as an ADMIN: login page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth}}/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"the login form has a CSRF token\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const csrf = pm.response.text().match(/name=\"_csrf\"[^>]*value=\"([^\"]+)\"/);",
+                  "    pm.expect(csrf, \"CSRF token\").to.not.be.null;",
+                  "    pm.collectionVariables.set(\"csrf\", csrf[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as an ADMIN: submit the form",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{adminUsername}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPassword}}"
+                },
+                {
+                  "key": "_csrf",
+                  "value": "{{csrf}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"logged in: back to the authorization request\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.include(\"/oauth2/authorize\");",
+                  "    pm.expect(location).to.not.include(\"error\");",
+                  "    pm.collectionVariables.set(\"continueUrl\", location);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as an ADMIN: get the code",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{continueUrl}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"redirected to the web app with a code and our state\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.include(pm.collectionVariables.get(\"redirectUri\"));",
+                  "    const param = name => (location.match(new RegExp(\"[?&]\" + name + \"=([^&#]*)\")) || [])[1];",
+                  "    pm.expect(param(\"error\"), \"an error from auth-service\").to.be.undefined;",
+                  "    pm.expect(decodeURIComponent(param(\"state\"))).to.eql(pm.collectionVariables.get(\"state\"));",
+                  "    pm.expect(param(\"code\")).to.be.a(\"string\");",
+                  "    pm.collectionVariables.set(\"authCode\", decodeURIComponent(param(\"code\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as an ADMIN: exchange the code",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/oauth2/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code"
+                },
+                {
+                  "key": "code",
+                  "value": "{{authCode}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirectUri}}"
+                },
+                {
+                  "key": "client_id",
+                  "value": "paylink-web"
+                },
+                {
+                  "key": "code_verifier",
+                  "value": "{{codeVerifier}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"an access token\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().token_type).to.eql(\"Bearer\");",
+                  "    pm.collectionVariables.set(\"adminToken\", pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The sign-up is in the review queue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups?size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"listed for review\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.text()).to.include(pm.collectionVariables.get(\"signupId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups/{{signupId}}/approve"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200: the wallet is open\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().walletId).to.be.a(\"string\");",
+                  "    pm.collectionVariables.set(\"walletId\", pm.response.json().walletId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The customer sees the wallet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"the wallet is hers\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().walletId).to.eql(pm.collectionVariables.get(\"walletId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A new wallet is empty",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 0.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"0.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nothing to send yet",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"MOMO\",\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationPhone\": \"+233241234567\",\n  \"amount\": 1.00\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INSUFFICIENT_FUNDS\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INSUFFICIENT_FUNDS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Setup: money in, a second wallet (not a journey)",
+      "description": "Credits GHS 500.00 to the new wallet straight through account-service's internal ledger API (no gateway route, as a cash-in would be), and an ADMIN opens a second customer's wallet to send to.",
+      "item": [
+        {
+          "name": "Ledger token (transfer-service's client)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/oauth2/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "scope",
+                  "value": "internal.postings"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({key: \"Authorization\",",
+                  "    value: \"Basic \" + btoa(pm.environment.get(\"ledgerClient\") + \":\" + pm.environment.get(\"ledgerSecret\"))});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"a token with internal.postings\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().scope).to.include(\"internal.postings\");",
+                  "    pm.collectionVariables.set(\"ledgerToken\", pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Credit GHS 500.00",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ledgerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{accountService}}/internal/postings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transferId\": \"{{$guid}}\",\n  \"debitAccountId\": \"00000000-0000-0000-0000-000000000001\",\n  \"creditAccountId\": \"{{walletId}}\",\n  \"amount\": 500.00\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"posted\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Open the recipient's wallet",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Kwesi Recipient\",\n  \"phoneNumber\": \"{{recipientPhone}}\",\n  \"authUserId\": \"{{$guid}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const digits = n => Array.from({length: n}, () => Math.floor(Math.random() * 10)).join(\"\");",
+                  "pm.collectionVariables.set(\"recipientPhone\", \"+2335\" + digits(8));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201: open\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set(\"recipientId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GHS 500.00 to spend",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 500.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"500.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Wallet transfer",
+      "description": "To another PayLink wallet: finished at once, both balances move. More than the balance is refused and moves nothing.",
+      "item": [
+        {
+          "name": "Send GHS 100.00",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 100.00,\n  \"narration\": \"regression: wallet\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 COMPLETED\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().status).to.eql(\"COMPLETED\");",
+                  "    pm.expect(pm.response.json().type).to.eql(\"WALLET\");",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/transfers/\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sender has GHS 400.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 400.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"400.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient has GHS 100.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{recipientId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 100.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"100.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "More than the balance is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 400.01\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 INSUFFICIENT_FUNDS\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INSUFFICIENT_FUNDS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Someone else's wallet is not hers to send from",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{recipientId}}\",\n  \"destinationAccountId\": \"{{walletId}}\",\n  \"amount\": 1.00\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 FORBIDDEN\", () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Still GHS 400.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 400.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"400.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. MoMo transfer",
+      "description": "To a mobile-money number: accepted (202), then COMPLETED when momo-simulator's signed callback arrives.",
+      "item": [
+        {
+          "name": "Send GHS 50.00 to a MoMo number",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"MOMO\",\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationPhone\": \"0241234567\",\n  \"amount\": 50.00,\n  \"narration\": \"regression: momo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202 accepted\", () => {",
+                  "    pm.response.to.have.status(202);",
+                  "    pm.expect(pm.response.json().type).to.eql(\"MOMO\");",
+                  "    pm.expect(pm.response.json().destination).to.eql(\"+233241234567\");",
+                  "    pm.collectionVariables.set(\"momoTransferId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wait for the MoMo callback",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers/{{momoTransferId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get(\"Wait_for_the_MoMo_callback_tries\") || 0);",
+                  "if (tries > 0) { setTimeout(() => {}, 1000); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get(\"Wait_for_the_MoMo_callback_tries\") || 0) + 1;",
+                  "const status = pm.response.json().status;",
+                  "if (status !== \"COMPLETED\" && [\"PENDING\", \"DEBITED\", \"SENT\"].includes(status) && tries < 60) {",
+                  "    pm.collectionVariables.set(\"Wait_for_the_MoMo_callback_tries\", tries);",
+                  "    postman.setNextRequest(pm.info.requestName);   // not yet: read it again",
+                  "} else {",
+                  "    pm.collectionVariables.unset(\"Wait_for_the_MoMo_callback_tries\");",
+                  "    pm.test(\"COMPLETED after \" + tries + \" reads\", () => {",
+                  "        pm.response.to.have.status(200);",
+                  "        pm.expect(status).to.eql(\"COMPLETED\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GHS 350.00 left",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 350.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"350.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Bank transfer with name enquiry",
+      "description": "Name enquiry first (GhIPSS), then the transfer: SENT, then COMPLETED when GhIPSS reports it settled. A closed account is REVERSED and the money comes back.",
+      "item": [
+        {
+          "name": "Name enquiry: an open account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/banks/300302/accounts/2020000000014"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"the holder's name, ACTIVE\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().accountName).to.eql(\"Akosua Owusu\");",
+                  "    pm.expect(pm.response.json().bankName).to.eql(\"Ashanti Savings Bank\");",
+                  "    pm.expect(pm.response.json().status).to.eql(\"ACTIVE\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Name enquiry: a closed account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/banks/300301/accounts/1010000000037"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"CLOSED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql(\"CLOSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Name enquiry: no such account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/banks/300302/accounts/2020000000999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 ACCOUNT_NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"ACCOUNT_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send GHS 25.00 to the open account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"BANK\",\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationBankCode\": \"300302\",\n  \"destinationAccountNumber\": \"2020000000014\",\n  \"amount\": 25.00,\n  \"narration\": \"regression: bank\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202 accepted\", () => {",
+                  "    pm.response.to.have.status(202);",
+                  "    pm.expect(pm.response.json().type).to.eql(\"BANK\");",
+                  "    pm.collectionVariables.set(\"bankTransferId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wait for GhIPSS to settle",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers/{{bankTransferId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get(\"Wait_for_GhIPSS_to_settle_tries\") || 0);",
+                  "if (tries > 0) { setTimeout(() => {}, 1000); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get(\"Wait_for_GhIPSS_to_settle_tries\") || 0) + 1;",
+                  "const status = pm.response.json().status;",
+                  "if (status !== \"COMPLETED\" && [\"PENDING\", \"DEBITED\", \"SENT\"].includes(status) && tries < 60) {",
+                  "    pm.collectionVariables.set(\"Wait_for_GhIPSS_to_settle_tries\", tries);",
+                  "    postman.setNextRequest(pm.info.requestName);   // not yet: read it again",
+                  "} else {",
+                  "    pm.collectionVariables.unset(\"Wait_for_GhIPSS_to_settle_tries\");",
+                  "    pm.test(\"COMPLETED after \" + tries + \" reads\", () => {",
+                  "        pm.response.to.have.status(200);",
+                  "        pm.expect(status).to.eql(\"COMPLETED\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GHS 325.00 left",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 325.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"325.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send GHS 10.00 to the closed account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"BANK\",\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationBankCode\": \"300301\",\n  \"destinationAccountNumber\": \"1010000000037\",\n  \"amount\": 10.00\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202: GhIPSS decides\", () => {",
+                  "    pm.response.to.have.status(202);",
+                  "    pm.collectionVariables.set(\"closedTransferId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "It is reversed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers/{{closedTransferId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get(\"It_is_reversed_tries\") || 0);",
+                  "if (tries > 0) { setTimeout(() => {}, 1000); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get(\"It_is_reversed_tries\") || 0) + 1;",
+                  "const status = pm.response.json().status;",
+                  "if (status !== \"REVERSED\" && [\"PENDING\", \"DEBITED\", \"SENT\"].includes(status) && tries < 60) {",
+                  "    pm.collectionVariables.set(\"It_is_reversed_tries\", tries);",
+                  "    postman.setNextRequest(pm.info.requestName);   // not yet: read it again",
+                  "} else {",
+                  "    pm.collectionVariables.unset(\"It_is_reversed_tries\");",
+                  "    pm.test(\"REVERSED after \" + tries + \" reads\", () => {",
+                  "        pm.response.to.have.status(200);",
+                  "        pm.expect(status).to.eql(\"REVERSED\");",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The GHS 10.00 came back: still GHS 325.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 325.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"325.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Idempotent retry",
+      "description": "The same request with the same Idempotency-Key, as a phone on a bad network would send it: one transfer, one debit. The key with a different request is refused.",
+      "item": [
+        {
+          "name": "Send GHS 10.00 with a key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 10.00,\n  \"narration\": \"regression: retry\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 COMPLETED\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.headers.has(\"Idempotent-Replayed\")).to.be.false;",
+                  "    pm.collectionVariables.set(\"retriedTransferId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send it again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 10.00,\n  \"narration\": \"regression: retry\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"the same transfer, replayed\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.headers.get(\"Idempotent-Replayed\")).to.eql(\"true\");",
+                  "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"retriedTransferId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Debited once: GHS 315.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 315.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"315.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The key with another amount is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 11.00,\n  \"narration\": \"regression: retry\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 IDEMPOTENCY_KEY_REUSED\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"IDEMPOTENCY_KEY_REUSED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Still GHS 315.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"balance is GHS 315.00\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().currency).to.eql(\"GHS\");",
+                  "    pm.expect(Number(pm.response.json().availableBalance).toFixed(2)).to.eql(\"315.00\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.collectionVariables.get(\"idempotencyKey\")) {",
+              "    pm.collectionVariables.set(\"idempotencyKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Rate limit",
+      "description": "At most 10 transfer requests a minute per customer (#26), counted at the gateway. A customer of its own, just signed up, so the bucket starts full whatever the journeys before it sent. Invalid requests (amount 0.00): no wallet needed, no money moves.",
+      "item": [
+        {
+          "name": "Another customer signs up",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Yaw Limited\",\n  \"phoneNumber\": \"{{phone2}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const digits = n => Array.from({length: n}, () => Math.floor(Math.random() * 10)).join(\"\");",
+                  "pm.collectionVariables.set(\"phone2\", \"+2332\" + digits(8));",
+                  "pm.collectionVariables.set(\"password2\", \"regression-\" + digits(12));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202\", () => {",
+                  "    pm.response.to.have.status(202);",
+                  "    pm.collectionVariables.set(\"signupId2\", pm.response.json().signupId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/signups/{{signupId2}}/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{otp2}}\",\n  \"password\": \"{{password2}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest(pm.environment.get(\"otpReader\") + \"/signups/\" + pm.collectionVariables.get(\"signupId2\"),",
+                  "    (err, res) => {",
+                  "        if (err || res.code !== 200) { throw new Error(\"No code logged for this sign-up: \" + (err || res.code)); }",
+                  "        pm.collectionVariables.set(\"otp2\", res.json().code);",
+                  "    });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as that customer: authorize",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth}}/oauth2/authorize?response_type=code&client_id=paylink-web&redirect_uri={{redirectUri}}&scope=openid%20profile&state={{state}}&code_challenge={{codeChallenge}}&code_challenge_method=S256"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const crypto = require(\"crypto-js\");",
+                  "// A fresh browser: no session left from the previous login.",
+                  "const jar = pm.cookies.jar();",
+                  "jar.clear(pm.environment.get(\"auth\"), () => {});",
+                  "const verifier = (crypto.lib.WordArray.random(32).toString() + crypto.lib.WordArray.random(32).toString());",
+                  "const challenge = crypto.SHA256(verifier).toString(crypto.enc.Base64)",
+                  "    .replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
+                  "pm.collectionVariables.set(\"codeVerifier\", verifier);",
+                  "pm.collectionVariables.set(\"codeChallenge\", challenge);",
+                  "pm.collectionVariables.set(\"state\", crypto.lib.WordArray.random(8).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"sent to the login page\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as that customer: login page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{auth}}/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"the login form has a CSRF token\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const csrf = pm.response.text().match(/name=\"_csrf\"[^>]*value=\"([^\"]+)\"/);",
+                  "    pm.expect(csrf, \"CSRF token\").to.not.be.null;",
+                  "    pm.collectionVariables.set(\"csrf\", csrf[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as that customer: submit the form",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{phone2}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password2}}"
+                },
+                {
+                  "key": "_csrf",
+                  "value": "{{csrf}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"logged in: back to the authorization request\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.include(\"/oauth2/authorize\");",
+                  "    pm.expect(location).to.not.include(\"error\");",
+                  "    pm.collectionVariables.set(\"continueUrl\", location);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as that customer: get the code",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{continueUrl}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"redirected to the web app with a code and our state\", () => {",
+                  "    pm.response.to.have.status(302);",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.include(pm.collectionVariables.get(\"redirectUri\"));",
+                  "    const param = name => (location.match(new RegExp(\"[?&]\" + name + \"=([^&#]*)\")) || [])[1];",
+                  "    pm.expect(param(\"error\"), \"an error from auth-service\").to.be.undefined;",
+                  "    pm.expect(decodeURIComponent(param(\"state\"))).to.eql(pm.collectionVariables.get(\"state\"));",
+                  "    pm.expect(param(\"code\")).to.be.a(\"string\");",
+                  "    pm.collectionVariables.set(\"authCode\", decodeURIComponent(param(\"code\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Log in as that customer: exchange the code",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/oauth2/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code"
+                },
+                {
+                  "key": "code",
+                  "value": "{{authCode}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirectUri}}"
+                },
+                {
+                  "key": "client_id",
+                  "value": "paylink-web"
+                },
+                {
+                  "key": "code_verifier",
+                  "value": "{{codeVerifier}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"an access token\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().token_type).to.eql(\"Bearer\");",
+                  "    pm.collectionVariables.set(\"limitedToken\", pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ten transfer requests, then 429",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{limitedToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 0.00\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const sent = Number(pm.collectionVariables.get(\"rateSent\") || 0) + 1;",
+                  "if (sent <= 10) {",
+                  "    pm.test(\"request \" + sent + \" let through: 400 VALIDATION_FAILED, \" + (10 - sent) + \" left\", () => {",
+                  "        pm.response.to.have.status(400);",
+                  "        pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\");",
+                  "        pm.expect(pm.response.headers.get(\"X-RateLimit-Remaining\")).to.eql(String(10 - sent));",
+                  "    });",
+                  "    pm.collectionVariables.set(\"rateSent\", sent);",
+                  "    postman.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.collectionVariables.unset(\"rateSent\");",
+                  "    pm.test(\"request 11: 429 RATE_LIMITED, with Retry-After\", () => {",
+                  "        pm.response.to.have.status(429);",
+                  "        pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "        pm.expect(pm.response.json().code).to.eql(\"RATE_LIMITED\");",
+                  "        pm.expect(Number(pm.response.headers.get(\"Retry-After\"))).to.be.within(1, 6);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reads are not limited",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{limitedToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/onboarding/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 while transfers are limited\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Partner name enquiry",
+      "description": "A partner (demo-partner, Client Credentials) confirms who holds a wallet before paying into it (#31): the masked name only, under its own quota.",
+      "item": [
+        {
+          "name": "Partner token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/oauth2/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "scope",
+                  "value": "accounts.lookup"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({key: \"Authorization\",",
+                  "    value: \"Basic \" + btoa(pm.environment.get(\"partnerClient\") + \":\" + pm.environment.get(\"partnerSecret\"))});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"a token with accounts.lookup\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().scope).to.include(\"accounts.lookup\");",
+                  "    pm.collectionVariables.set(\"partnerToken\", pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Who holds the wallet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{partnerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/holder"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200: the masked name, nothing else\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.accountId).to.eql(pm.collectionVariables.get(\"walletId\"));",
+                  "    pm.expect(body.holderName).to.eql(\"Esi R.\");",
+                  "    pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get(\"phone\"));",
+                  "    // The four documented fields and nothing else: no balance (GHS 315.00), no phone. Not the bare",
+                  "    // digits \"315\", which a random wallet id can contain (it failed CI once on PR #152).",
+                  "    pm.expect(Object.keys(body)).to.have.members([\"accountId\", \"holderName\", \"status\", \"currency\"]);",
+                  "    pm.expect(pm.response.text()).to.not.include(\"315.00\");",
+                  "    pm.expect(Number(pm.response.headers.get(\"X-RateLimit-Limit\"))).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A partner cannot read the balance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{partnerToken}}"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 FORBIDDEN\", () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A partner cannot send money",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{partnerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/v1/transfers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{walletId}}\",\n  \"destinationAccountId\": \"{{recipientId}}\",\n  \"amount\": 1.00\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 FORBIDDEN\", () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No token, no name",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/v1/accounts/{{walletId}}/holder"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 UNAUTHENTICATED\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

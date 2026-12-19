@@ -188,6 +188,12 @@ secrets() {
      deploy/redis/render-acl.sh "$tmp/redis")
     apply paylink-redis --from-file="$tmp/redis"
   fi
+  # An ADMIN for the regression Job (#132), random and made once; auth-service creates it when it
+  # starts. STACK=k3d regression/run.sh replaces it with its own run's.
+  if ! kubectl -n paylink get secret paylink-auth-admin > /dev/null 2>&1; then
+    (umask 077; printf 'username=admin-%s@paylink.test\npassword=%s\n' "$(openssl rand -hex 4)" "$(openssl rand -hex 16)" > "$tmp/admin")
+    apply paylink-auth-admin --from-env-file="$tmp/admin"
+  fi
   # Each service's own database login (#130): random, made once; the roles sidecar beside Postgres
   # creates the roles from it.
   if ! kubectl -n paylink get secret paylink-db-users > /dev/null 2>&1; then

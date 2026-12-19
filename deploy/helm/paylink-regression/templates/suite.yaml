@@ -1,0 +1,30 @@
+{{- if not .Values.environment }}{{ fail "Set environment (k3d, k3s)" }}{{ end }}
+{{- if not .Values.domain }}{{ fail "Set domain" }}{{ end }}
+# The suite (a copy of regression/'s; helm-check.sh checks they match) and the Job's scripts.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: regression-suite
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+data:
+  paylink.postman_collection.json: |
+    {{- .Files.Get "files/paylink.postman_collection.json" | nindent 4 }}
+  cluster.js: |
+    {{- .Files.Get "files/cluster.js" | nindent 4 }}
+  run-suite.sh: |
+    {{- .Files.Get "files/run-suite.sh" | nindent 4 }}
+binaryData:
+  selfie.jpg: {{ .Files.Get "files/selfie.jpg" | b64enc }}
+---
+# What this deploy should run. It changes with every deploy, so Argo CD syncs this chart, and the
+# Job (a PostSync hook) follows.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: regression-expected
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+data:
+  sourceCommit: {{ .Values.sourceCommit | quote }}
+  imageTags.json: {{ .Values.imageTags | toJson | quote }}
