@@ -1,0 +1,9 @@
+# The k3s node: the regression Job (#132), on top of paylink-regression's values.
+environment: k3s
+domain: example.invalid        # as common.yaml: set both when the node exists (#124)
+apiServer:
+  # The node's private address (Oracle's VCN), where k3s's API server answers. Set when the node
+  # exists: kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes
+  cidrs: []
+# The node's public address: the public names resolve to it, from pods too. Set with the domain.
+publicCidrs: []

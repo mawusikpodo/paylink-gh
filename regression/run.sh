@@ -15,6 +15,11 @@
 # the jars, through its public names over HTTPS (#127): https://api.127.0.0.1.sslip.io and
 # https://login.127.0.0.1.sslip.io, trusting Pebble's root. account-service's internal API (the
 # suite's setup) stays on localhost:8081. auth-service restarts once, to create this run's ADMIN.
+#
+# STACK=env ENV_FILE=<file> (#132) starts nothing: a deployed environment, from KEY=value lines
+# (regression/environment.example). Anything reachable from here works, e.g. through
+# kubectl port-forward. On the cluster itself, after each deploy, the suite runs as a Job
+# (deploy/helm/paylink-regression, docs/runbooks/regression.md).
 set -euo pipefail
 
 NEWMAN_IMAGE=${NEWMAN_IMAGE:-postman/newman:6.1.3-alpine}
@@ -30,6 +35,7 @@ java=${JAVA_HOME:+$JAVA_HOME/bin/}java
 compose=(docker compose -f "$root/deploy/docker-compose.yml")
 STACK=${STACK:-jars}
 gateway=http://localhost:8080 auth=http://localhost:9000 newman_ca=()
+account_service=http://localhost:8081 otp_reader=http://localhost:$OTP_READER_PORT
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
@@ -84,6 +90,32 @@ if [[ $STACK == k3d ]]; then
     for _ in $(seq 1 60); do curl -s --cacert "$work/ca.pem" -o /dev/null "$url" && break; sleep 1; done
   done
   log "Stack up (k3d)"
+fi
+
+# --- A deployed environment, from a file (STACK=env) ------------------------------------------
+if [[ $STACK == env ]]; then
+  [[ -n ${ENV_FILE:-} && -r $ENV_FILE ]] || { echo "STACK=env needs ENV_FILE, a readable file (regression/environment.example)" >&2; exit 2; }
+  # Read, not sourced: the file holds values, never commands.
+  declare -A e=()
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ $line =~ ^([A-Z_]+)=(.*)$ ]] || { echo "$ENV_FILE: not KEY=value: ${line%%=*}=..." >&2; exit 2; }
+    e[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+  done < "$ENV_FILE"
+  for k in GATEWAY_URL AUTH_URL ACCOUNT_SERVICE_URL OTP_READER_URL ADMIN_USERNAME ADMIN_PASSWORD \
+           LEDGER_CLIENT_SECRET PARTNER_CLIENT_SECRET; do
+    [[ -n ${e[$k]:-} ]] || { echo "$ENV_FILE: no $k" >&2; exit 2; }
+  done
+  gateway=${e[GATEWAY_URL]} auth=${e[AUTH_URL]}
+  account_service=${e[ACCOUNT_SERVICE_URL]} otp_reader=${e[OTP_READER_URL]}
+  admin_username=${e[ADMIN_USERNAME]} admin_password=${e[ADMIN_PASSWORD]}
+  TRANSFER_SERVICE_CLIENT_SECRET=${e[LEDGER_CLIENT_SECRET]} DEMO_PARTNER_CLIENT_SECRET=${e[PARTNER_CLIENT_SECRET]}
+  if [[ -n ${e[CA_FILE]:-} ]]; then
+    cp "${e[CA_FILE]}" "$work/ca.pem"
+    newman_ca=(--ssl-extra-ca-certs ".work/$run/ca.pem")
+  fi
+  unset e
+  log "Run $run: the deployed environment in $ENV_FILE ($gateway)"
 fi
 
 # --- Preconditions ---------------------------------------------------------------------------
@@ -166,8 +198,8 @@ fi
 {"name": "local stack ($STACK), run $run", "values": [
   {"key": "gateway", "value": "$gateway"},
   {"key": "auth", "value": "$auth"},
-  {"key": "accountService", "value": "http://localhost:8081"},
-  {"key": "otpReader", "value": "http://localhost:$OTP_READER_PORT"},
+  {"key": "accountService", "value": "$account_service"},
+  {"key": "otpReader", "value": "$otp_reader"},
   {"key": "adminUsername", "value": "$admin_username"},
   {"key": "adminPassword", "value": "$admin_password"},
   {"key": "ledgerClient", "value": "transfer-service"},

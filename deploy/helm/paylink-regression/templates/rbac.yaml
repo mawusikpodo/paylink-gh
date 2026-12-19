@@ -1,0 +1,37 @@
+# The Job may read the Deployments (to wait for the rollout) and the pods and their logs
+# (onboarding-service's one-time codes), in this namespace only. Nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: regression
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: regression
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: regression
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: regression
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: regression

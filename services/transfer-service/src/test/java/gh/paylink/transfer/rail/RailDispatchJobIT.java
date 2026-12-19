@@ -93,8 +93,10 @@ class RailDispatchJobIT extends IntegrationTest {
 
         assertThat(dispatched() - before).as("more than one page of three in one round").isGreaterThan(3);
         assertThat(statuses(parked)).as("none left waiting").doesNotContain("DEBITED");
+        // Five at a time takes about three latencies (1.8 s); one at a time, twelve (7.2 s). The bound
+        // sits well between, at two thirds of one at a time: a slow CI runner took 3.64 s.
         assertThat(round).as("sent five at a time (half the bulkhead of ten), not one at a time")
-                .isLessThan(LATENCY.multipliedBy(TRANSFERS / 2));
+                .isLessThan(LATENCY.multipliedBy(TRANSFERS * 2L / 3));
     }
 
     @Test

@@ -11,7 +11,8 @@ secretEnv:
   # Its own login, for its own database only (#130); the roles sidecar beside Postgres makes it.
   DB_PASSWORD: {secret: paylink-db-users, key: account_service}
 networkPolicy:
-  allowFrom: [api-gateway, transfer-service, onboarding-service, notification-service]
+  # regression: the suite's Job (#132) funds wallets through the internal API.
+  allowFrom: [api-gateway, transfer-service, onboarding-service, notification-service, regression]
   # Where it connects (#130): nothing else is allowed out.
   egressTo: [postgres, auth-service]
 # Postgres pool, from the most connections in use under load (#149): busy max 5 and 7 in steady runs,

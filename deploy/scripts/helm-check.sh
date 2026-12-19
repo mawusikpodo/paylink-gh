@@ -18,9 +18,16 @@ rm -rf "$out"
 cmp -s deploy/postgres/init-databases.sql "$helm_dir/paylink-data/files/init-databases.sql" \
   || { echo "::error::deploy/helm/paylink-data/files/init-databases.sql differs from deploy/postgres/init-databases.sql" >&2; exit 1; }
 
+# The regression Job (#132) carries a copy of the suite: it must be regression/'s.
+for f in paylink.postman_collection.json selfie.jpg; do
+  cmp -s "regression/$f" "$helm_dir/paylink-regression/files/$f" \
+    || { echo "::error::deploy/helm/paylink-regression/files/$f differs from regression/$f: copy it" >&2; exit 1; }
+done
+
 helm lint --strict "$helm_dir/paylink-app" -f "$helm_dir/values/api-gateway.yaml" --set image.tag=check
 helm lint --strict "$helm_dir/paylink-data"
 helm lint --strict "$helm_dir/paylink-edge"
+helm lint --strict "$helm_dir/paylink-regression" --set environment=check,domain=check.invalid
 helm lint --strict deploy/argocd/apps
 
 # Postgres connections (#149): every pod of every app with a database holds a pool, and during a
@@ -53,6 +60,12 @@ for env in k3d k3s; do
   cp deploy/cluster/support-rbac.yaml "$dir/support-rbac.yaml"
   helm template data "$helm_dir/paylink-data" -n paylink -f "$helm_dir/environments/$env/data.yaml" > "$dir/paylink-data.yaml"
   helm template edge "$helm_dir/paylink-edge" -f "$helm_dir/environments/$env/edge.yaml" > "$dir/paylink-edge.yaml"
+  # The regression Job's public names must be the apps'.
+  [[ $(sed -nE 's/^domain: *([^ #]+).*/\1/p' "$helm_dir/environments/$env/regression.yaml") == \
+     $(sed -nE 's/^domain: *([^ #]+).*/\1/p' "$helm_dir/environments/$env/common.yaml") ]] \
+    || { echo "::error::domain differs between environments/$env/regression.yaml and common.yaml" >&2; exit 1; }
+  helm template regression "$helm_dir/paylink-regression" -n paylink -f "$helm_dir/environments/$env/regression.yaml" \
+    --set sourceCommit=check --set "imageTags.api-gateway=check" > "$dir/paylink-regression.yaml"
   for app in "${apps[@]}"; do
     files=(-f "$helm_dir/values/$app.yaml" -f "$helm_dir/environments/$env/common.yaml")
     [[ -f $helm_dir/environments/$env/$app.yaml ]] && files+=(-f "$helm_dir/environments/$env/$app.yaml")
