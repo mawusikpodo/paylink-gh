@@ -46,7 +46,7 @@ spec:
         # copy of the image's own, so the root filesystem can stay read-only.
         - name: config
           image: {{ $v.image }}
-          command: [sh, -c, cp -a /opt/kafka/config/. /config/]
+          command: [sh, -c, cp -R /opt/kafka/config/. /config/]
           resources:
             {{- toYaml $v.resources | nindent 12 }}
           securityContext:

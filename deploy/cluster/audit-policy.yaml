@@ -19,6 +19,29 @@ rules:
     users: [system:kube-proxy, system:kube-scheduler, system:kube-controller-manager, system:apiserver,
             system:k3s-controller]
   - level: None
+    users: [k3s-cloud-controller-manager, system:k3s-supervisor]
+    verbs: [get, list, watch]
+  # The system's own bookkeeping: status reports, endpoints, and checking who a caller is.
+  - level: None
+    userGroups: [system:nodes, system:serviceaccounts:kube-system]
+    resources:
+      - group: ""
+        resources: [pods/status, nodes/status, endpoints]
+      - group: apps
+        resources: [deployments/status, replicasets/status, statefulsets/status, daemonsets/status]
+      - group: discovery.k8s.io
+        resources: [endpointslices]
+      - group: authentication.k8s.io
+        resources: [tokenreviews]
+      - group: authorization.k8s.io
+        resources: [subjectaccessreviews]
+  # Argo CD's notes on its own Applications (what it deployed to paylink stays logged).
+  - level: None
+    userGroups: [system:serviceaccounts:argocd]
+    resources:
+      - group: argoproj.io
+        resources: [applications, applications/status]
+  - level: None
     resources:
       - group: coordination.k8s.io
         resources: [leases]
