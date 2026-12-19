@@ -409,6 +409,18 @@ portal is live at https://mawusikpodo.github.io/paylink-gh/.
   `release.yml` re-tags the tested images with the version instead of building. The first scan
   failed every image on a HIGH glibc CVE in the JRE base, so the image now applies Ubuntu's updates
   (+60 MB; arm64 publish needs QEMU). CI is 9.4 min.
+- 2026-12-19: #132, the regression suite on the deployed cluster
+  (`docs/design/regression-deployed.md`).
+  - After each Argo CD sync, a Job (`deploy/helm/paylink-regression`, a `PostSync` hook) waits for
+    the deploy's tags, then runs the suite inside the cluster. It reads the one-time codes through
+    the Kubernetes API, and posts `regression/<environment>` on the deployed commit.
+  - `regression-deployed.yml` waits for that result after each merge. It is off until
+    `REGRESSION_ENVIRONMENT` is set and the cluster has a token: you create the token.
+  - `STACK=env regression/run.sh` runs against any environment, from a file (the retro action).
+  - On k3d: the Job passed in 68 s, the on-demand script and STACK=env passed too (73 assertions
+    each).
+  - Found while rehearsing: Pod Security forbids a probe's host. Argo CD also kept waiting for a
+    deleted hook; deleting the Application reset it.
 - 2026-12-19: #130, cluster hardening (`docs/security.md`, "Cluster").
   - Egress denied by default. Each app lists where it connects, and nothing reaches the internet
     or the Kubernetes API.

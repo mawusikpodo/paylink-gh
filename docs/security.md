@@ -129,6 +129,7 @@ a live cluster: 51 checks, all passing on k3d on 2026-12-19.
 | Pod Security Standard `restricted` | Enforced on the namespace: non-root, no privilege escalation, all capabilities dropped, seccomp | A privileged pod: refused at admission |
 | Read-only root filesystems | Every container, Kafka included since #130 (its configuration copied into an `emptyDir`) | All 14 containers checked: read-only root, non-root, `ALL` dropped |
 | Kubernetes audit log | The API server logs changes (who, what, when), exec and port-forward in full, Secrets as metadata only. Kept 30 days, 10 files of 100 MB at most. The system's own reads and status reports are not logged, so a quiet cluster writes nothing | A ConfigMap made and deleted: both in the log, with the admin's name |
+| The regression Job (#132) | Runs the suite after each deploy. It may read Deployments, pods and their logs in `paylink`, and reach only DNS, Traefik, account-service, the API server, Pebble (k3d) and GitHub (HTTPS, for the commit status). Its token may only write commit statuses | Its run on k3d: passed in 68 s; an invalid token was refused by GitHub (401), and the suite's result stood |
 | Read-only support access | ServiceAccount `support`: Kubernetes' `view` in `paylink`, plus nodes and namespaces. Tokens last at most 24 hours (`support-kubeconfig.sh`) | Lists pods and reads logs. Reading Secrets, deleting a pod, scaling and exec: Forbidden |
 
 Not covered:

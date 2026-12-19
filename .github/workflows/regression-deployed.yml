@@ -1,0 +1,75 @@
+name: Regression (deployed)
+
+# #132: the regression suite's result on the deployed cluster, here in Actions. The suite runs inside
+# the cluster, as a Job Argo CD starts after each sync (deploy/helm/paylink-regression), and posts
+# a commit status, regression/<environment>, on the commit deployed. Nothing here reaches the
+# cluster. This waits for that status after each merge, and fails with it, so a deploy that breaks
+# the journeys shows here and sends the usual e-mail. On demand: the latest result for a commit.
+#
+# Runs only when the repository variable REGRESSION_ENVIRONMENT names the cluster that reports
+# (k3s, or k3d while the laptop's cluster stands in): otherwise every merge would wait for a result
+# that never comes. docs/runbooks/regression.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "A commit of main (default: the one deployed now)"
+        required: false
+
+permissions:
+  contents: read
+  statuses: read
+
+jobs:
+  result:
+    name: Regression on the cluster
+    if: >-
+      vars.REGRESSION_ENVIRONMENT != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    # The Job waits up to 20 minutes for the rollout; the suite takes about one.
+    timeout-minutes: 45
+    steps:
+      - name: Wait for the cluster's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT: ${{ vars.REGRESSION_ENVIRONMENT }}
+          COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha }}
+          ON_DEMAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          sha=$COMMIT
+          if [[ -z $sha ]]; then
+            # The commit the cluster runs: the deploy branch's images.yaml.
+            sha=$(gh api "repos/$REPO/contents/deploy/helm/environments/k3s/images.yaml?ref=deploy/k3s" --jq .content \
+                  | base64 -d | sed -nE 's/^sourceCommit: "([0-9a-f]{40})"/\1/p')
+          fi
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit: '$sha'"; exit 1; }
+          context="regression/$ENVIRONMENT"
+          echo "Waiting for $context on $sha"
+          deadline=$(( $(date +%s) + 40 * 60 ))
+          while :; do
+            status=$(gh api "repos/$REPO/commits/$sha/statuses" \
+                     --jq "[.[] | select(.context == \"$context\")][0] // {} | [.state, .description] | @tsv")
+            state=${status%%$'\t'*} description=${status#*$'\t'}
+            case $state in
+              success) echo "### ✅ $description" >> "$GITHUB_STEP_SUMMARY"; echo "$description"; exit 0 ;;
+              failure|error)
+                echo "### ❌ $description" >> "$GITHUB_STEP_SUMMARY"
+                echo "Logs: kubectl -n paylink logs job/regression -c suite" >> "$GITHUB_STEP_SUMMARY"
+                echo "::error::$description"; exit 1 ;;
+            esac
+            if [[ $ON_DEMAND == true ]]; then
+              echo "::error::No $context result on $sha yet: deploy/scripts/regression-cluster.sh runs it now"; exit 1
+            fi
+            if (( $(date +%s) > deadline )); then
+              echo "::error::No $context result on $sha after 40 minutes: is the cluster up, and does it have the token (paylink-regression-github)?"
+              exit 1
+            fi
+            sleep 30
+          done
