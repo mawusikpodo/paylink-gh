@@ -33,6 +33,7 @@ Setting it up on the node is `docs/deploy.md` section 4. This page is for afterw
 | `paylink-auth-admin` | username, password | auth-service (creates the first ADMIN) | Not by `rotate`: a new ADMIN, below |
 | `paylink-backup-crypt` | passphrase, salt | the backup CronJob | Not by `rotate`: below |
 | `paylink-backup-store` | endpoint, region, bucket, access-key-id, secret-access-key | the backup CronJob | A new key from Oracle, then `import` |
+| `paylink-regression-github` | token | the regression Job (#132): a fine-grained GitHub token, this repository, "Commit statuses" only | A new token on GitHub, then `import` |
 
 ## Rotate one secret
 

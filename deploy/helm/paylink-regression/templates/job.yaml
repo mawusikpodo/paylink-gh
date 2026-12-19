@@ -1,0 +1,119 @@
+{{- $v := .Values }}
+# The suite on the cluster, after each sync of this chart (#132). Argo CD deletes the last run's Job
+# before making the next, so the latest stays for its logs: kubectl -n paylink logs job/regression.
+# On demand: deploy/scripts/regression-cluster.sh, from this Job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: regression
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  # A failed suite is a result, not a glitch to retry.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ add (mul $v.waitMinutes 60) 900 }}
+  template:
+    metadata:
+      labels:
+        {{- include "regression.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: regression
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        # The image's node user.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # 1: wait until every app runs this deploy's tags, rolled out.
+        - name: wait
+          image: {{ $v.image }}
+          command: [node, /suite/cluster.js, wait]
+          env:
+            - {name: WAIT_MINUTES, value: {{ $v.waitMinutes | quote }}}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- include "regression.restricted" . | nindent 12 }}
+          volumeMounts:
+            - {name: suite, mountPath: /suite, readOnly: true}
+            - {name: expected, mountPath: /expected, readOnly: true}
+        {{- with $v.caUrl }}
+        # 2 (k3d): Pebble's root, which signed the cluster's certificates.
+        - name: ca
+          image: {{ $v.image }}
+          command: [node, /suite/cluster.js, ca, {{ . | quote }}, /work/ca.pem]
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- include "regression.restricted" $ | nindent 12 }}
+          volumeMounts:
+            - {name: suite, mountPath: /suite, readOnly: true}
+            - {name: work, mountPath: /work}
+        {{- end }}
+        # The one-time codes, beside the suite for as long as it runs (a sidecar).
+        - name: otp
+          image: {{ $v.image }}
+          restartPolicy: Always
+          command: [node, /suite/cluster.js, otp, "8899"]
+          # From inside: it listens on localhost only, and Pod Security forbids a probe's host.
+          startupProbe:
+            exec:
+              command: [node, -e, "require('net').connect(8899, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+            periodSeconds: 1
+            failureThreshold: 30
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            {{- include "regression.restricted" . | nindent 12 }}
+          volumeMounts:
+            - {name: suite, mountPath: /suite, readOnly: true}
+      containers:
+        - name: suite
+          image: {{ $v.image }}
+          command: [sh, /suite/run-suite.sh]
+          env:
+            - {name: HOME, value: /work}
+            - {name: ENVIRONMENT, value: {{ $v.environment | quote }}}
+            - {name: SOURCE_COMMIT, value: {{ $v.sourceCommit | quote }}}
+            - {name: GITHUB_REPOSITORY, value: {{ $v.github.repository | quote }}}
+            - {name: GATEWAY_URL, value: "https://api.{{ $v.domain }}"}
+            - {name: AUTH_URL, value: "https://login.{{ $v.domain }}"}
+            # In the cluster: the internal API is not public.
+            - {name: ACCOUNT_SERVICE_URL, value: "http://account-service:8081"}
+            - {name: OTP_READER_URL, value: "http://127.0.0.1:8899"}
+            - name: ADMIN_USERNAME
+              valueFrom: {secretKeyRef: {name: paylink-auth-admin, key: username}}
+            - name: ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: paylink-auth-admin, key: password}}
+            - name: LEDGER_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: paylink-auth-clients, key: transfer-service}}
+            - name: PARTNER_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: paylink-auth-clients, key: demo-partner}}
+            {{- if $v.github.report }}
+            - name: GITHUB_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ $v.github.tokenSecret }}, key: token, optional: true}}
+            {{- end }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- include "regression.restricted" . | nindent 12 }}
+          volumeMounts:
+            - {name: suite, mountPath: /suite, readOnly: true}
+            - {name: work, mountPath: /work}
+      volumes:
+        - name: suite
+          configMap: {name: regression-suite}
+        - name: expected
+          configMap: {name: regression-expected}
+        - name: work
+          emptyDir: {sizeLimit: 64Mi}

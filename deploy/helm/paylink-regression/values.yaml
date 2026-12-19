@@ -1,0 +1,47 @@
+# The regression suite on the cluster (#132, docs/design/regression-deployed.md). Argo CD runs the
+# Job after each sync of this chart, which each deploy causes: images.yaml (the deploy branch's)
+# gives sourceCommit and imageTags.
+
+# Which environment this is: the commit status is regression/<environment>. Set per environment.
+environment: ""
+# The public names: https://api.<domain> (the gateway) and https://login.<domain>. The same value as
+# environments/<env>/common.yaml (helm-check.sh compares them).
+domain: ""
+
+# From images.yaml: the commit deployed, and each app's tag, which the Job waits for.
+sourceCommit: ""
+imageTags: {}
+
+# The same newman as regression/run.sh; its Node runs the helper (files/cluster.js).
+image: postman/newman:6.1.3-alpine
+# How long to wait for the apps to roll out before failing.
+waitMinutes: 20
+
+# A CA to fetch and trust besides the usual ones: Pebble's root on k3d. Empty on k3s (Let's Encrypt).
+caUrl: ""
+
+# Where the Kubernetes API answers, after the kubernetes Service's translation: the server node's
+# address, port 6443. The Job reads Deployments and onboarding-service's log through it.
+apiServer:
+  cidrs: []
+  port: 6443
+
+# The result as a commit status on sourceCommit, if the Secret exists (key: token; a fine-grained
+# token for this repository with "Commit statuses: write" only). Without it, the Job only logs.
+github:
+  report: true
+  repository: mawusikpodo/paylink-gh
+  tokenSecret: paylink-regression-github
+
+# Where the public names lead, seen from a pod, when it is not Traefik itself: on k3s they resolve
+# to the node's public address (/32, port 443). On k3d, CoreDNS sends them to Traefik.
+publicCidrs: []
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 384Mi}
+
+networkPolicy:
+  enabled: true
+  # The pod and service ranges (k3s's defaults): GitHub is outside them.
+  clusterCidrs: [10.42.0.0/16, 10.43.0.0/16]

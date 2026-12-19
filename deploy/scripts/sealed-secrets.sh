@@ -40,6 +40,7 @@ declare -A USERS=(
   [paylink-redis]="redis api-gateway auth-service"
   [paylink-backup-crypt]="(the backup CronJob)"
   [paylink-backup-store]="(the backup CronJob)"
+  [paylink-regression-github]="(the regression Job)"
 )
 GENERATED=(paylink-db paylink-db-users paylink-auth-clients paylink-auth-signing-key paylink-auth-admin paylink-momo-webhook
            paylink-onboarding-otp paylink-backup-crypt paylink-redis)
@@ -92,6 +93,7 @@ values() {
       mkdir "$f.d"; printf '%s' "$(hex 32)" > "$f.d/gateway"; printf '%s' "$(hex 32)" > "$f.d/auth-service"
       deploy/redis/render-acl.sh "$f.d" ;;
     paylink-backup-crypt) printf 'passphrase=%s\nsalt=%s\n' "$(hex 32)" "$(hex 32)" > "$f" ;;
+    paylink-regression-github) die "paylink-regression-github holds a token from GitHub: '$0 import <env> paylink-regression-github <file>' (docs/runbooks/regression.md)" ;;
     paylink-backup-store) die "paylink-backup-store holds the bucket's keys from Oracle: '$0 import <env> paylink-backup-store <file>' (docs/deploy.md 2.2)" ;;
     *) die "Unknown secret $s. Known: ${!USERS[*]}" ;;
   esac)
@@ -223,6 +225,7 @@ case $cmd in
       paylink-backup-crypt) die "Not rotated: the existing backups were encrypted with it. See docs/runbooks/secrets.md" ;;
       paylink-auth-admin) die "Not rotated: the ADMIN already exists, so a new password here would change nothing. See docs/runbooks/secrets.md" ;;
       paylink-backup-store) die "Make a new key in Oracle's console, then: $0 import $env $s <file>, $0 apply $env" ;;
+      paylink-regression-github) die "Make a new token on GitHub, then: $0 import $env $s <file>, $0 apply $env" ;;
     esac
     same_cluster "$env"
     values "$s"

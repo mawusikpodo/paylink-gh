@@ -1,0 +1,21 @@
+# A deployed environment for STACK=env regression/run.sh (#132). Copy it outside the repository (it
+# holds secrets) and fill it in. KEY=value, one per line; read, never run as shell.
+#
+# The public names, as a customer reaches them.
+GATEWAY_URL=https://api.127.0.0.1.sslip.io
+AUTH_URL=https://login.127.0.0.1.sslip.io
+# Optional: a CA to trust besides the usual ones (k3d: Pebble's root, ~/.kube/paylink-k3d-ca.pem).
+CA_FILE=
+# account-service's internal API, for funding wallets: not public. On a cluster:
+#   kubectl -n paylink port-forward svc/account-service 18081:8081
+ACCOUNT_SERVICE_URL=http://localhost:18081
+# Something answering GET /signups/<id> with that sign-up's one-time code. On a cluster:
+#   kubectl -n paylink logs -f deploy/onboarding-service > /tmp/onboarding.log &
+#   python3 regression/otp-reader.py /tmp/onboarding.log 8899 &
+OTP_READER_URL=http://localhost:8899
+# An ADMIN on that environment, and two clients' secrets (kubectl -n paylink get secret
+# paylink-auth-admin / paylink-auth-clients).
+ADMIN_USERNAME=
+ADMIN_PASSWORD=
+LEDGER_CLIENT_SECRET=
+PARTNER_CLIENT_SECRET=

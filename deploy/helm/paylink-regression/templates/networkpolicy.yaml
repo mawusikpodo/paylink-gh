@@ -1,0 +1,84 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $v := .Values }}
+# Where the Job may connect (#130's rules, #132). Nothing may connect to it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: regression
+  labels:
+    {{- include "regression.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: regression
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    # The gateway and the login through their public names: Traefik, as a customer reaches them.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: web
+        - port: websecure
+    {{- with $v.publicCidrs }}
+    - to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - port: 443
+    {{- end }}
+    # account-service's internal API, to fund wallets.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: account-service
+      ports:
+        - port: http
+    {{- with $v.apiServer.cidrs }}
+    # The Kubernetes API: the rollout and the one-time codes.
+    - to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - port: {{ $v.apiServer.port }}
+    {{- end }}
+    {{- if $v.caUrl }}
+    # Pebble, for its root (k3d).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cert-manager
+          podSelector:
+            matchLabels:
+              app: pebble
+      ports:
+        - port: 15000
+    {{- end }}
+    {{- if $v.github.report }}
+    # GitHub's API, for the commit status: outside the cluster, over HTTPS.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: {{ toJson $v.networkPolicy.clusterCidrs }}
+      ports:
+        - port: 443
+    {{- end }}
+{{- end }}

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: paylink-regression
+description: The regression suite as a Job on the cluster, after each Argo CD sync (#132)
+type: application
+version: 0.1.0
