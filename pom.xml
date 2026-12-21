@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -43,8 +43,8 @@
              sources give the same bytes, and CI redeploys only the apps whose jar changed. Fixed,
              not the commit's time, which would differ on every merge. -->
         <project.build.outputTimestamp>2026-12-11T00:00:00Z</project.build.outputTimestamp>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <springdoc.version>3.2.1</springdoc.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <!-- Spring Cloud Gateway 5.1 was built against 8.22; Dependabot moves it (#97). No BOM manages it. -->
         <bucket4j.version>8.23.0</bucket4j.version>
         <resilience4j.version>2.4.0</resilience4j.version>
@@ -53,7 +53,7 @@
         <spotless.version>3.12.0</spotless.version>
         <!-- Security overrides (#84, docs/security.md): kafka-clients 4.4.0 brings older versions with
              high CVEs, and no BOM manages them. Drop each once kafka-clients ships a fixed one. -->
-        <lz4-java.version>1.15.0</lz4-java.version>
+        <lz4-java.version>1.16.0</lz4-java.version>
         <snappy-java.version>1.1.10.12</snappy-java.version>
         <!-- Coverage floors (#77). Every module sets its own; a module that forgets fails the build. -->
         <jacoco.line.minimum>1.00</jacoco.line.minimum>
